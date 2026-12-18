@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tuxotacho"
-version = "0.9.4"
+version = "0.9.5"
 description = "Fahrerkarten und Fahrtenschreiber (VDO, Stoneridge, ...) unter Linux auslesen und nach VO 561/2006 auswerten"
 readme = "README.md"
 license = "GPL-3.0-or-later"

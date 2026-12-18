@@ -64,6 +64,25 @@ sudo apt install ./tuxotacho_<version>_amd64.deb
 The package brings its own Qt (PySide6) and installs the card reader service `pcscd` as a dependency.
 Build it yourself with `sh packaging/build-deb.sh` (result in `dist/`).
 
+### Fedora, openSUSE: .rpm package
+
+```bash
+sudo dnf install ./tuxotacho-<version>-1.x86_64.rpm        # Fedora
+sudo zypper install ./tuxotacho-<version>-1.x86_64.rpm     # openSUSE
+```
+
+Build it with `sh packaging/build-rpm.sh` (needs `rpmbuild`, on Debian/Mint `apt install rpm`).
+
+### Every distribution: AppImage
+
+```bash
+chmod +x TuxoTacho-<version>-x86_64.AppImage
+./TuxoTacho-<version>-x86_64.AppImage
+```
+
+One file with its own Python and Qt. Only the card reader service `pcscd` has to be installed.
+Build it with `sh packaging/build-appimage.sh`.
+
 ### All common distributions: install script
 
 ```bash

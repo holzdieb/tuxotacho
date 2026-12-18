@@ -5,8 +5,9 @@
 Two kinds of installation:
 - "source": install.sh with an editable pip install. The program files live in a folder the
   user can write to, so the new source archive is unpacked over it; a restart is enough.
-- "system": installed from the .deb package. The .deb of the release is downloaded and handed
-  to the system's package installer.
+- "system": installed from the .deb/.rpm package. The .deb of the release is downloaded and
+  handed to the system's package installer.
+- "appimage": the AppImage file is replaced by the new one; a restart is enough.
 """
 from __future__ import annotations
 
@@ -41,6 +42,7 @@ class Release:
     source_url: str
     deb_url: str = ""
     notes: str = ""
+    appimage_url: str = ""
 
 
 def parse_version(v: str) -> tuple:
@@ -48,10 +50,26 @@ def parse_version(v: str) -> tuple:
     return tuple(int(n) for n in nums[:3]) if nums else (0,)
 
 
+CA_FILES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt",
+            "/etc/ssl/ca-bundle.pem", "/etc/ssl/cert.pem")
+
+
+def _ssl_context():
+    """The system's CA certificates; the Python inside the AppImage does not know where they are."""
+    import ssl
+    ctx = ssl.create_default_context()
+    if not ctx.get_ca_certs():
+        for f in CA_FILES:
+            if os.path.isfile(f):
+                ctx.load_verify_locations(f)
+                break
+    return ctx
+
+
 def _get(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": f"TuxoTacho/{__version__}"})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        with urllib.request.urlopen(req, timeout=TIMEOUT, context=_ssl_context()) as r:
             return r.read()
     except OSError as e:
         raise UpdateError(_("Codeberg nicht erreichbar: {0}").format(e)) from e
@@ -71,8 +89,10 @@ def latest_release() -> Release | None:
         tag = r.get("tag_name", "")
         deb = next((a.get("browser_download_url", "") for a in r.get("assets") or []
                     if a.get("name", "").endswith(".deb")), "")
+        appimage = next((a.get("browser_download_url", "") for a in r.get("assets") or []
+                         if a.get("name", "").endswith(".AppImage")), "")
         found.append(Release(tag.lstrip("v"), tag, r.get("html_url", ""),
-                             f"{SERVER}/{REPO}/archive/{tag}.tar.gz", deb, r.get("body", "")))
+                             f"{SERVER}/{REPO}/archive/{tag}.tar.gz", deb, r.get("body", ""), appimage))
     if not found:
         try:
             tags = json.loads(_get(f"{api}/tags?limit=50"))
@@ -101,7 +121,23 @@ def source_dir() -> Path | None:
 
 
 def install_mode() -> str:
+    if os.environ.get("APPIMAGE"):
+        return "appimage"
     return "source" if source_dir() is not None else "system"
+
+
+def install_appimage(rel: Release) -> Path:
+    """Replace the running AppImage file by the new one (takes effect after a restart)."""
+    target = Path(os.environ["APPIMAGE"])
+    if not rel.appimage_url:
+        raise UpdateError(_("Zu dieser Version gibt es kein AppImage."))
+    if not os.access(target.parent, os.W_OK):
+        raise UpdateError(_("Der Programmordner ist nicht beschreibbar."))
+    tmp = target.with_name(target.name + ".neu")
+    tmp.write_bytes(_get(rel.appimage_url))
+    os.chmod(tmp, 0o755)
+    os.replace(tmp, target)
+    return target
 
 
 def install_source(rel: Release, target: Path | None = None) -> Path:

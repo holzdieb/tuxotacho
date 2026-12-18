@@ -611,10 +611,15 @@ class DriverView(QWidget):
                 fill_tree(it, val, tz)
             root.setExpanded(True)
         tree.header().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        from .mapview import MapPanel, points_from_card
-        pts = points_from_card(cf)
-        self.map_panel = MapPanel(pts, tz)
-        self.map_tab = self.tabs.addTab(self.map_panel, _('Karte ({0})').format(len(pts)))
+        try:
+            from .mapview import MapPanel, points_from_card
+        except ImportError as e:      # QtNetwork needs system libraries (e.g. libgssapi_krb5)
+            log.warning("Karte nicht verfügbar: %s", e)
+            self.map_panel, self.map_tab = None, -1
+        else:
+            pts = points_from_card(cf)
+            self.map_panel = MapPanel(pts, tz)
+            self.map_tab = self.tabs.addTab(self.map_panel, _('Karte ({0})').format(len(pts)))
         self.tabs.addTab(tree, _("Alle Kartendaten"))
 
     def badge_since(self):
@@ -881,8 +886,13 @@ class VuView(QWidget):
             tree.addTopLevelItem(it)
             fill_tree(it, val, tz)
         tree.header().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        from .mapview import MapPanel, points_from_vu
-        pts = points_from_vu(vu)
+        try:
+            from .mapview import MapPanel, points_from_vu
+        except ImportError as e:
+            log.warning("Karte nicht verfügbar: %s", e)
+            MapPanel, pts = None, []
+        else:
+            pts = points_from_vu(vu)
         self.map_panel = None
         if pts:
             self.map_panel = MapPanel(pts, tz)
@@ -1149,6 +1159,8 @@ class UpdateWorker(QObject):
         try:
             if self.install is None:
                 self.done.emit(updater.latest_release(), None)
+            elif updater.install_mode() == "appimage":
+                self.done.emit(updater.install_appimage(self.install), None)
             elif updater.install_mode() == "source":
                 self.done.emit(updater.install_source(self.install), None)
             else:
@@ -1935,9 +1947,9 @@ class MainWindow(QMainWindow):
         box = QMessageBox(self)
         box.setWindowTitle(_("Neue Version"))
         box.setTextFormat(Qt.RichText)
-        how = (_("Die neuen Programmdateien werden in den Programmordner entpackt, danach startet TuxoTacho neu.")
-               if updater.install_mode() == "source" else
-               _("Das .deb-Paket wird heruntergeladen und mit der Paketverwaltung geöffnet."))
+        how = {"source": _("Die neuen Programmdateien werden in den Programmordner entpackt, danach startet TuxoTacho neu."),
+               "appimage": _("Das neue AppImage ersetzt das alte, danach startet TuxoTacho neu.")}.get(
+            updater.install_mode(), _("Das .deb-Paket wird heruntergeladen und mit der Paketverwaltung geöffnet."))
         box.setText(_("<b>TuxoTacho {0} ist verfügbar</b> (installiert: {1}).<br><br>{2}<br><br>"
                       "<a href='{3}'>Was ist neu?</a>").format(rel.version, __version__, how, rel.page))
         inst = box.addButton(_("Jetzt aktualisieren"), QMessageBox.AcceptRole)
@@ -1958,10 +1970,11 @@ class MainWindow(QMainWindow):
         if err:
             QMessageBox.warning(self, _("Aktualisierung"), _("Das Update ist fehlgeschlagen:\n{0}").format(err))
             return
-        if updater.install_mode() == "source":
+        if updater.install_mode() in ("source", "appimage"):
             QMessageBox.information(self, _("Aktualisierung"),
                                     _("TuxoTacho {0} ist installiert. Das Programm startet jetzt neu.").format(rel.version))
-            cmd = [sys.argv[0]] if os.access(sys.argv[0], os.X_OK) and not sys.argv[0].endswith(".py") \
+            cmd = [os.environ["APPIMAGE"]] if os.environ.get("APPIMAGE") else \
+                [sys.argv[0]] if os.access(sys.argv[0], os.X_OK) and not sys.argv[0].endswith(".py") \
                 else [sys.executable, "-m", "tuxotacho.cli"]
             QProcess.startDetached("sh", ["-c", 'sleep 2; exec "$@"', "sh"] + cmd)
             QApplication.instance().quit()

@@ -60,6 +60,25 @@ sudo apt install ./tuxotacho_<version>_amd64.deb
 Das Paket bringt sein eigenes Qt (PySide6) mit und installiert den Kartenleser-Dienst `pcscd` als Abhängigkeit.
 Selbst bauen: `sh packaging/build-deb.sh` (Ergebnis in `dist/`).
 
+### Fedora, openSUSE: .rpm-Paket
+
+```bash
+sudo dnf install ./tuxotacho-<version>-1.x86_64.rpm        # Fedora
+sudo zypper install ./tuxotacho-<version>-1.x86_64.rpm     # openSUSE
+```
+
+Selbst bauen: `sh packaging/build-rpm.sh` (braucht `rpmbuild`, unter Debian/Mint `apt install rpm`).
+
+### Jede Distribution: AppImage
+
+```bash
+chmod +x TuxoTacho-<version>-x86_64.AppImage
+./TuxoTacho-<version>-x86_64.AppImage
+```
+
+Eine einzige Datei mit eigenem Python und Qt. Nur der Kartenleser-Dienst `pcscd` muss installiert sein.
+Selbst bauen: `sh packaging/build-appimage.sh`.
+
 ### Alle gängigen Distributionen: Installationsskript
 
 ```bash
