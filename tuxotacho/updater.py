@@ -1,0 +1,149 @@
+# SPDX-FileCopyrightText: 2026 Christian Rumpf
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Look for a newer version on Codeberg and install it.
+
+Two kinds of installation:
+- "source": install.sh with an editable pip install. The program files live in a folder the
+  user can write to, so the new source archive is unpacked over it; a restart is enough.
+- "system": installed from the .deb package. The .deb of the release is downloaded and handed
+  to the system's package installer.
+"""
+from __future__ import annotations
+
+from .i18n import _
+
+import io
+import json
+import os
+import re
+import tarfile
+import tempfile
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import __version__
+
+REPO = os.environ.get("TUXOTACHO_REPO", "holzdieb/tuxotacho")
+SERVER = os.environ.get("TUXOTACHO_UPDATE_SERVER", "https://codeberg.org")
+TIMEOUT = 15
+
+
+class UpdateError(Exception):
+    pass
+
+
+@dataclass
+class Release:
+    version: str
+    tag: str
+    page: str
+    source_url: str
+    deb_url: str = ""
+    notes: str = ""
+
+
+def parse_version(v: str) -> tuple:
+    nums = re.findall(r"\d+", v or "")
+    return tuple(int(n) for n in nums[:3]) if nums else (0,)
+
+
+def _get(url: str) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": f"TuxoTacho/{__version__}"})
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            return r.read()
+    except OSError as e:
+        raise UpdateError(_("Codeberg nicht erreichbar: {0}").format(e)) from e
+
+
+def latest_release() -> Release | None:
+    """Newest release (or tag, if there are no releases) on Codeberg."""
+    api = f"{SERVER}/api/v1/repos/{REPO}"
+    found: list[Release] = []
+    try:
+        rels = json.loads(_get(f"{api}/releases?limit=20"))
+    except ValueError:
+        rels = []
+    for r in rels or []:
+        if r.get("draft") or r.get("prerelease"):
+            continue
+        tag = r.get("tag_name", "")
+        deb = next((a.get("browser_download_url", "") for a in r.get("assets") or []
+                    if a.get("name", "").endswith(".deb")), "")
+        found.append(Release(tag.lstrip("v"), tag, r.get("html_url", ""),
+                             f"{SERVER}/{REPO}/archive/{tag}.tar.gz", deb, r.get("body", "")))
+    if not found:
+        try:
+            tags = json.loads(_get(f"{api}/tags?limit=50"))
+        except ValueError:
+            tags = []
+        for t in tags or []:
+            tag = t.get("name", "")
+            if re.match(r"v?\d+\.\d+", tag):
+                found.append(Release(tag.lstrip("v"), tag, f"{SERVER}/{REPO}/src/tag/{tag}",
+                                     f"{SERVER}/{REPO}/archive/{tag}.tar.gz"))
+    if not found:
+        return None
+    return max(found, key=lambda r: parse_version(r.version))
+
+
+def newer(rel: Release | None) -> bool:
+    return rel is not None and parse_version(rel.version) > parse_version(__version__)
+
+
+def source_dir() -> Path | None:
+    """Folder of an editable/source installation that we may overwrite, else None."""
+    root = Path(__file__).resolve().parent.parent
+    if (root / "pyproject.toml").is_file() and (root / "install.sh").is_file() and os.access(root, os.W_OK):
+        return root
+    return None
+
+
+def install_mode() -> str:
+    return "source" if source_dir() is not None else "system"
+
+
+def install_source(rel: Release, target: Path | None = None) -> Path:
+    """Unpack the release's source archive over the installation folder."""
+    target = target or source_dir()
+    if target is None:
+        raise UpdateError(_("Der Programmordner ist nicht beschreibbar."))
+    data = _get(rel.source_url)
+    try:
+        tf = tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")
+    except tarfile.TarError as e:
+        raise UpdateError(_("Download beschädigt: {0}").format(e)) from e
+    with tf:
+        members = tf.getmembers()
+        names = [m.name for m in members]
+        if not names or "pyproject.toml" not in {n.split("/", 1)[-1] for n in names}:
+            raise UpdateError(_("Das Archiv enthält kein TuxoTacho."))
+        for m in members:
+            parts = m.name.split("/", 1)
+            if len(parts) < 2 or not parts[1]:
+                continue
+            rel_path = Path(parts[1])
+            if rel_path.is_absolute() or ".." in rel_path.parts or not (m.isfile() or m.isdir()):
+                continue
+            dest = target / rel_path
+            if m.isdir():
+                dest.mkdir(parents=True, exist_ok=True)
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            src = tf.extractfile(m)
+            if src is None:
+                continue
+            tmp = dest.with_name(dest.name + ".neu")
+            tmp.write_bytes(src.read())
+            os.chmod(tmp, 0o755 if m.mode & 0o111 else 0o644)
+            os.replace(tmp, dest)
+    return target
+
+
+def download_deb(rel: Release) -> Path:
+    if not rel.deb_url:
+        raise UpdateError(_("Zu dieser Version gibt es kein .deb-Paket."))
+    path = Path(tempfile.gettempdir()) / rel.deb_url.rsplit("/", 1)[-1]
+    path.write_bytes(_get(rel.deb_url))
+    return path

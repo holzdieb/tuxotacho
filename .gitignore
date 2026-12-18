@@ -25,3 +25,4 @@ Weitergabe/
 
 # Demo-Datei mit Fantasiedaten darf rein
 !examples/*.ddd
+dist/

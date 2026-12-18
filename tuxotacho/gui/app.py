@@ -6,6 +6,7 @@ from __future__ import annotations
 from .. import i18n
 from ..i18n import _
 
+import os
 import sys
 import traceback
 from datetime import datetime, timezone, date, timedelta
@@ -18,7 +19,7 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem, QTableWidget, QTableWidgetItem, QHeaderView, QLabel, QFileDialog, QMessageBox,
     QSplitter, QToolBar, QDialog, QFormLayout, QComboBox, QCheckBox, QPushButton, QProgressBar,
     QDialogButtonBox, QRadioButton, QScrollArea, QListWidget, QListWidgetItem, QFrame, QGridLayout, QTextBrowser,
-    QStyle, QSpinBox, QLineEdit, QSystemTrayIcon, QCalendarWidget,
+    QStyle, QSpinBox, QDoubleSpinBox, QLineEdit, QSystemTrayIcon, QCalendarWidget,
 )
 from PySide6.QtCore import QDate, QLocale
 from PySide6.QtGui import QTextCharFormat
@@ -26,6 +27,7 @@ from PySide6.QtGui import QTextCharFormat
 from .. import __version__, __copyright__, archive
 from ..errorlog import log, log_file, setup as setup_errorlog
 from ..analysis.engine import analyse, Settings, Analysis
+from ..analysis.summary import summarise, MONTHS
 from ..binreader import to_jsonable
 from ..model import fmt_minutes, DriverData, DayRecord
 from ..parsers import load_file, load_bytes, CardFile, VuFile, ParseError
@@ -188,7 +190,7 @@ def fill_tree(parent: QTreeWidgetItem, value, tz, depth=0):
             fill_tree(it, v, tz, depth + 1)
 
 
-def info_panel(title: str, subtitle: str, pairs: list[tuple[str, str]]) -> QWidget:
+def info_panel(title: str, subtitle: str, pairs: list[tuple[str, str]], on_link=None) -> QWidget:
     """Stammdaten für die Seitenleiste: Abschnitte ("## Titel") mit zweispaltigen Zeilen."""
     w = QFrame()
     w.setObjectName("card")
@@ -215,11 +217,14 @@ def info_panel(title: str, subtitle: str, pairs: list[tuple[str, str]]) -> QWidg
             grid.setColumnStretch(1, 1)
             v.addWidget(gw)
             row = 0
-        lk = QLabel(k + ":")
+        lk = QLabel(k + ":" if k else "")
         lk.setStyleSheet("color: palette(placeholder-text);")
         lv = QLabel(val or "-")
         lv.setWordWrap(True)
-        lv.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        if "<a href" in (val or "") and on_link is not None:
+            lv.linkActivated.connect(on_link)
+        else:
+            lv.setTextInteractionFlags(Qt.TextSelectableByMouse)
         grid.addWidget(lk, row, 0, Qt.AlignTop)
         grid.addWidget(lv, row, 1)
         row += 1
@@ -284,10 +289,11 @@ def objection_text(v) -> str:
 class ViolationsDialog(QDialog):
     """Nur die Beanstandungen einer Kategorie – mit genau dem betroffenen Zeitraum."""
 
-    def __init__(self, view, category: str):
+    def __init__(self, view, category: str, since=None):
         super().__init__(view)
         self.view, self.tz = view, view.win.tz
-        self.items = [v for v in view.analysis.violations if v.category == category]
+        self.items = [v for v in view.analysis.violations if v.category == category
+                      and (since is None or (v.end or v.start) > since)]
         self.setWindowTitle(_('{0} · {1} – {2} Beanstandungen').format(category, CAT_LABELS[category], len(self.items)))
         self.resize(1100, 640)
         lay = QHBoxLayout(self)
@@ -393,15 +399,30 @@ class DriverView(QWidget):
                       (_("Datum"), fmt_value(d.last_download, tz) if d.last_download else "-")]
         else:
             pairs.append((_("Kartennummer"), d.card_number or "-"))
-        pairs += [(_("## Auswertung"), ""),
-                  (_("Zeitraum"), f"{fdt(an.period[0], tz, '%d.%m.%Y')} – {fdt(an.period[1], tz, '%d.%m.%Y')}"
-                   if an.period else "-"),
-                  (_("Arbeitstage"), str(len(an.shifts))),
-                  (_("Lenkzeit gesamt"), fmt_minutes(sum(s.driving for s in an.shifts)) + " h")]
-        self.info_pairs = pairs
+        self.base_pairs = pairs
+        self.months, self.years = summarise(an, tz)
+        if not hasattr(self, "side_period"):
+            self.side_period = (self.years[-1].year, None) if self.years else None
+        self.info_pairs = self.side_pairs()
         self.info_title = (d.display_name, d.source)
-        v.addWidget(QLabel(_("<b>Ergebnis der Auswertung</b>")))
-        v.addWidget(badge_row(an.counts(), lambda cat: ViolationsDialog(self, cat).show()))
+        since = self.since = self.badge_since()
+        recent = {}
+        for x in an.violations:
+            if since is None or (x.end or x.start) > since:
+                recent[x.category] = recent.get(x.category, 0) + 1
+        v.addWidget(QLabel(_("<b>Verstöße seit dem letzten Download</b> (ab {0})").format(fdt(since, tz, '%d.%m.%Y %H:%M'))
+                           if since else _("<b>Ergebnis der Auswertung</b>")))
+        v.addWidget(badge_row(recent, lambda cat: ViolationsDialog(self, cat, self.since).show()))
+        low = [m for m in self.months if self.wage_check(m).status == "low"]
+        if low:
+            w_ = QLabel("<b>" + _("Mindestlohn unterschritten: {0}").format(
+                ", ".join(m.label for m in low)) + "</b>")
+            w_.setWordWrap(True)
+            w_.setStyleSheet("background:#c0392b;color:white;border-radius:6px;padding:8px;")
+            v.addWidget(w_)
+        if an.segments:
+            from .remaining_view import RemainingSummary
+            v.addWidget(RemainingSummary(self))
         if self.card is not None:
             exp = self.card.identification.get("card", {}).get("expiry_date")
             if isinstance(exp, datetime) and exp - datetime.now(timezone.utc) <= timedelta(days=archive.EXPIRY_WARN_DAYS):
@@ -596,7 +617,99 @@ class DriverView(QWidget):
         self.map_tab = self.tabs.addTab(self.map_panel, _('Karte ({0})').format(len(pts)))
         self.tabs.addTab(tree, _("Alle Kartendaten"))
 
+    def badge_since(self):
+        """Start of the period since the previous download (the badges show only this period)."""
+        d = self.driver
+        end = d.download_time or (self.analysis.period[1] if self.analysis.period else None)
+        if end is None:
+            return None
+        last = d.last_download
+        if last and last < end - timedelta(hours=1):
+            return last
+        return end - timedelta(days=28)
+
+    def show_all_violations(self):
+        dlg = QDialog(self)
+        dlg.setWindowTitle(_("Verstöße im gesamten Zeitraum"))
+        lay = QVBoxLayout(dlg)
+        an = self.analysis
+        lay.addWidget(QLabel(_("<b>{0}</b> · {1} – {2}").format(
+            self.driver.display_name, fdt(an.period[0], self.win.tz, '%d.%m.%Y'),
+            fdt(an.period[1], self.win.tz, '%d.%m.%Y')) if an.period else self.driver.display_name))
+        lay.addWidget(badge_row(an.counts(), lambda cat: ViolationsDialog(self, cat).show()))
+        bb = QDialogButtonBox(QDialogButtonBox.Close)
+        bb.rejected.connect(dlg.reject)
+        lay.addWidget(bb)
+        dlg.resize(1000, 160)
+        dlg.show()
+
+    def pay(self) -> dict:
+        return (self.win.cfg.get("pay") or {}).get(self.driver.card_number or self.driver.display_name, {})
+
+    def wage_check(self, p):
+        from ..analysis.wage import check
+        return check(self.pay(), p.year, p.month, p.driving + p.work + p.available, p.partial)
+
+    def side_pairs(self) -> list:
+        """Card data plus the performance of the selected year or month."""
+        pairs = []
+        if not self.side_period:
+            return list(self.base_pairs)
+        year, month = self.side_period
+        if month is None:
+            p = next((y for y in self.years if y.year == year), None)
+            title = _("## Jahr {0}").format(year)
+        else:
+            p = next((m for m in self.months if m.year == year and m.month == month), None)
+            title = "## " + MONTHS[month - 1] + f" {year}"
+        pairs.append((title, ""))
+        if p is None:
+            pairs.append((_("Arbeitstage"), "0"))
+        else:
+            pairs += [(_("Arbeitstage"), str(p.shifts)),
+                      (_("Arbeitszeit"), fmt_minutes(p.working_time) + " h"),
+                      (_("Lenkzeit"), fmt_minutes(p.driving) + " h"),
+                      (_("Bereitschaft"), fmt_minutes(p.available) + " h"),
+                      (_("Gefahren"), f"{p.distance:,} km".replace(",", "."))]
+            if month is None:
+                months = [m for m in self.months if m.year == year]
+                checks = [self.wage_check(m) for m in months]
+                if any(c.status in ("ok", "low") for c in checks):
+                    low = [m.label for m, c in zip(months, checks) if c.status == "low"]
+                    pairs.append((_("Mindestlohn"), ("<span style='color:#c0392b'><b>" + _("✘ unterschritten: {0}").format(
+                        ", ".join(low)) + "</b></span>") if low else
+                        "<span style='color:#27ae60'><b>" + _("✔ in allen Monaten eingehalten") + "</b></span>"))
+            else:
+                c = self.wage_check(p)
+                if c.status != "none":
+                    col = {"ok": "#27ae60", "low": "#c0392b"}.get(c.status, "gray")
+                    pairs.append((_("Mindestlohn"), f"<span style='color:{col}'><b>{c.text}</b></span>"))
+        links = ["<a href='pay'>" + _("Lohn eintragen …") + "</a>"]
+        if month is not None:
+            links.append("<a href='year'>" + _("ganzes Jahr") + "</a>")
+        pairs.append(("", " · ".join(links)))
+        return pairs + list(self.base_pairs)
+
+    def set_side_period(self, year: int, month: int | None):
+        if self.side_period != (year, month):
+            self.side_period = (year, month)
+            self.info_pairs = self.side_pairs()
+            self.win.update_side_info()
+
+    def side_link(self, href: str):
+        if href == "year" and self.side_period:
+            self.set_side_period(self.side_period[0], None)
+        elif href == "pay":
+            dlg = PayDialog(self, self.pay())
+            if dlg.exec() == QDialog.Accepted:
+                key = self.driver.card_number or self.driver.display_name
+                self.win.cfg.setdefault("pay", {})[key] = dlg.values()
+                archive.save_config(self.win.cfg)
+                self.refresh()
+                self.win.update_side_info()
+
     def goto_day(self, day, prefer_map: bool = False):
+        self.set_side_period(day.year, day.month)
         self.strip.show_until(day)
         mp = getattr(self, "map_panel", None)
         if mp is not None:
@@ -980,7 +1093,9 @@ class DayCalendar(QCalendarWidget):
         self.setLocale(QLocale(QLocale.German, QLocale.Germany) if i18n.LANG == "de"
                        else QLocale(QLocale.English, QLocale.UnitedKingdom))
         self.clicked.connect(self.on_click)
+        self.currentPageChanged.connect(self.on_page)
         self.marked: list = []
+        self._quiet = False
 
     def set_view(self, view):
         if view is self.view and view is not None:
@@ -1009,11 +1124,38 @@ class DayCalendar(QCalendarWidget):
             days = sorted(d for d, v in info.items() if v[0] or v[1])
             if days:
                 last = days[-1]
+                self._quiet = True
                 self.setSelectedDate(QDate(last.year, last.month, last.day))
+                self._quiet = False
+
+    def on_page(self, year: int, month: int):
+        if not self._quiet and self.view is not None and hasattr(self.view, "set_side_period"):
+            self.view.set_side_period(year, month)
 
     def on_click(self, qd: QDate):
         if self.view is not None:
             self.view.goto_day(qd.toPython(), prefer_map=True)
+
+
+class UpdateWorker(QObject):
+    done = Signal(object, object)     # release or None, error text or None
+
+    def __init__(self, install=None):
+        super().__init__()
+        self.install = install
+
+    def run(self):
+        from .. import updater
+        try:
+            if self.install is None:
+                self.done.emit(updater.latest_release(), None)
+            elif updater.install_mode() == "source":
+                self.done.emit(updater.install_source(self.install), None)
+            else:
+                self.done.emit(updater.download_deb(self.install), None)
+        except Exception as e:   # network, disk – shown to the user
+            log.warning("Update: %s", e)
+            self.done.emit(None, str(e))
 
 
 class QuickCheckWorker(QObject):
@@ -1128,6 +1270,39 @@ class RulesDialog(QDialog):
                 "international": self.intl.isChecked(), "check_arbzg": self.arbzg.isChecked()}
 
 
+class PayDialog(QDialog):
+    """Gross pay of the driver for the minimum wage check."""
+
+    def __init__(self, parent, pay: dict):
+        super().__init__(parent)
+        from ..analysis.wage import PAY_TYPES
+        self.setWindowTitle(_("Lohn für die Mindestlohn-Prüfung"))
+        f = QFormLayout(self)
+        self.kind = QComboBox()
+        for k, label in PAY_TYPES.items():
+            self.kind.addItem(label, k)
+        self.kind.setCurrentIndex(max(0, self.kind.findData(pay.get("type", ""))))
+        f.addRow(_("Art"), self.kind)
+        self.amount = QDoubleSpinBox()
+        self.amount.setRange(0, 100000)
+        self.amount.setDecimals(2)
+        self.amount.setSuffix(" €")
+        self.amount.setValue(float(pay.get("amount") or 0))
+        f.addRow(_("Betrag brutto"), self.amount)
+        note = QLabel(_("Geprüft wird je Monat: Lenken + Arbeit + Bereitschaft zählen als bezahlte Arbeitszeit. "
+                        "Ein Stundenlohn ab dem Mindestlohn wird nicht weiter nachgerechnet."))
+        note.setWordWrap(True)
+        note.setStyleSheet("color: palette(placeholder-text);")
+        f.addRow(note)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        f.addRow(bb)
+
+    def values(self) -> dict:
+        return {"type": self.kind.currentData(), "amount": round(self.amount.value(), 2)}
+
+
 class SettingsDialog(QDialog):
     def __init__(self, parent, cfg: dict):
         super().__init__(parent)
@@ -1155,6 +1330,9 @@ class SettingsDialog(QDialog):
         self.auto = QCheckBox(_("Fahrerkarte beim Stecken sofort auslesen (sonst nur erkennen und anzeigen)"))
         self.auto.setChecked(cfg.get("auto_read", False))
         f.addRow(self.auto)
+        self.updates = QCheckBox(_("Beim Start nach einer neuen Version auf Codeberg suchen"))
+        self.updates.setChecked(cfg.get("update_check", True))
+        f.addRow(self.updates)
         self.archive = QLineEdit(str(archive.base_dir()))
         f.addRow(_("Archivordner"), self.archive)
         self.lang = QComboBox()
@@ -1172,7 +1350,8 @@ class SettingsDialog(QDialog):
         c.update(tz=self.tz.currentText(), unknown_as_rest=self.unknown.isChecked(),
                  availability_as_break=self.avail.isChecked(), check_arbzg=self.arbzg.isChecked(),
                  international=self.intl.isChecked(), archive=self.archive.text(),
-                 auto_read=self.auto.isChecked(), language=self.lang.currentData())
+                 auto_read=self.auto.isChecked(), language=self.lang.currentData(),
+                 update_check=self.updates.isChecked())
         return c
 
 
@@ -1276,6 +1455,7 @@ class MainWindow(QMainWindow):
         self.refresh_archive()
         self.update_side_info()
         QTimer.singleShot(1500, self.check_archive_expiry)
+        QTimer.singleShot(4000, lambda: self.check_updates(quiet=True))
         self.show_rules_status()
         QTimer.singleShot(0, self.poll_reader)
 
@@ -1286,7 +1466,7 @@ class MainWindow(QMainWindow):
         self.calendar.set_view(w if isinstance(w, (DriverView, VuView)) else None)
         if isinstance(w, (DriverView, VuView)) and getattr(w, "info_pairs", None):
             title, sub = w.info_title
-            self.side_info.setWidget(info_panel(title, sub, w.info_pairs))
+            self.side_info.setWidget(info_panel(title, sub, w.info_pairs, getattr(w, "side_link", None)))
         else:
             hint = QLabel(_("Hier erscheinen die Karten- bzw. Fahrzeugdaten der geöffneten Auswertung."))
             hint.setWordWrap(True)
@@ -1309,6 +1489,7 @@ class MainWindow(QMainWindow):
         self.act_archive.setCheckable(True)
         self.act_archive.setChecked(bool(self.cfg.get("show_archive", False)))
         self.act_archive.toggled.connect(self.toggle_archive)
+        m.addAction(_("Verstöße im gesamten Zeitraum …"), self.show_all_violations, "Ctrl+J")
         self.reader_menu = mb.addMenu(_("&Kartenleser"))
         self.reader_menu.aboutToShow.connect(self._fill_reader_menu)
         m = mb.addMenu(_("&Extras"))
@@ -1319,7 +1500,15 @@ class MainWindow(QMainWindow):
         m.addAction(_("Kartenleser-Protokoll öffnen"), self.open_reader_log)
         m.addAction(_("Protokollordner öffnen"), self.open_log_folder)
         m.addSeparator()
+        m.addAction(_("Nach Updates suchen …"), self.check_updates)
         m.addAction(_("Über TuxoTacho"), self.about)
+
+    def show_all_violations(self):
+        w = self.docs.currentWidget()
+        if isinstance(w, DriverView):
+            w.show_all_violations()
+        else:
+            QMessageBox.information(self, "TuxoTacho", _("Bitte zuerst eine Auswertung öffnen."))
 
     def _fill_reader_menu(self):
         from ..card.reader import reader_states, CardError
@@ -1711,6 +1900,78 @@ class MainWindow(QMainWindow):
                 if isinstance(w, (DriverView, VuView)):
                     w.refresh()
             self.update_side_info()
+
+    def _run_update_worker(self, worker, slot):
+        th = QThread(self)
+        worker.moveToThread(th)
+        th.started.connect(worker.run)
+        worker.done.connect(slot)
+        worker.done.connect(th.quit)
+        self._upd = (th, worker)
+        th.start()
+
+    def check_updates(self, quiet: bool = False):
+        if quiet:
+            today = date.today().isoformat()
+            if not self.cfg.get("update_check", True) or self.cfg.get("update_checked") == today:
+                return
+            self.cfg["update_checked"] = today
+            archive.save_config(self.cfg)
+        self._run_update_worker(UpdateWorker(), lambda rel, err: self._update_found(rel, err, quiet))
+
+    def _update_found(self, rel, err, quiet):
+        from .. import updater
+        if err:
+            if not quiet:
+                QMessageBox.warning(self, _("Nach Updates suchen"), err)
+            return
+        if not updater.newer(rel):
+            if not quiet:
+                QMessageBox.information(self, _("Nach Updates suchen"),
+                                        _("TuxoTacho {0} ist die neueste Version.").format(__version__))
+            return
+        if quiet and self.cfg.get("update_skip") == rel.version:
+            return
+        box = QMessageBox(self)
+        box.setWindowTitle(_("Neue Version"))
+        box.setTextFormat(Qt.RichText)
+        how = (_("Die neuen Programmdateien werden in den Programmordner entpackt, danach startet TuxoTacho neu.")
+               if updater.install_mode() == "source" else
+               _("Das .deb-Paket wird heruntergeladen und mit der Paketverwaltung geöffnet."))
+        box.setText(_("<b>TuxoTacho {0} ist verfügbar</b> (installiert: {1}).<br><br>{2}<br><br>"
+                      "<a href='{3}'>Was ist neu?</a>").format(rel.version, __version__, how, rel.page))
+        inst = box.addButton(_("Jetzt aktualisieren"), QMessageBox.AcceptRole)
+        skip = box.addButton(_("Diese Version überspringen"), QMessageBox.RejectRole)
+        box.addButton(_("Später"), QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() is skip:
+            self.cfg["update_skip"] = rel.version
+            archive.save_config(self.cfg)
+        elif box.clickedButton() is inst:
+            self.statusBar().showMessage(_("Lade TuxoTacho {0} …").format(rel.version))
+            self._run_update_worker(UpdateWorker(rel), lambda res, err: self._update_done(rel, res, err))
+
+    def _update_done(self, rel, result, err):
+        from PySide6.QtCore import QProcess
+        from .. import updater
+        self.statusBar().clearMessage()
+        if err:
+            QMessageBox.warning(self, _("Aktualisierung"), _("Das Update ist fehlgeschlagen:\n{0}").format(err))
+            return
+        if updater.install_mode() == "source":
+            QMessageBox.information(self, _("Aktualisierung"),
+                                    _("TuxoTacho {0} ist installiert. Das Programm startet jetzt neu.").format(rel.version))
+            cmd = [sys.argv[0]] if os.access(sys.argv[0], os.X_OK) and not sys.argv[0].endswith(".py") \
+                else [sys.executable, "-m", "tuxotacho.cli"]
+            QProcess.startDetached("sh", ["-c", 'sleep 2; exec "$@"', "sh"] + cmd)
+            QApplication.instance().quit()
+        else:
+            from PySide6.QtGui import QDesktopServices
+            from PySide6.QtCore import QUrl
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(result)))
+            QMessageBox.information(self, _("Aktualisierung"),
+                                    _("Das Paket wurde heruntergeladen:\n{0}\n\nBitte in der Paketverwaltung installieren "
+                                      "und TuxoTacho danach neu starten.").format(result))
 
     def about(self):
         QMessageBox.about(self, "TuxoTacho", _('<h3>TuxoTacho {0} (Beta)</h3><p>Fahrerkarten und Fahrtenschreiber (VDO, Stoneridge und alle anderen EU-Geräte) auslesen und nach VO (EG) 561/2006 und ArbZG auswerten.</p><p><b>© 2026 Christian Rumpf</b></p><p>Freie Software unter der GNU General Public License, Version 3 oder neuer. Ohne jede Gewährleistung. Die Auswertung ist eine Hilfe und ersetzt keine rechtliche Prüfung.</p><p>Kartendaten der Karte-Ansicht: © OpenStreetMap-Mitwirkende (ODbL).</p>').format(__version__))

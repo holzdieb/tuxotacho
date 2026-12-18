@@ -46,8 +46,25 @@ The user interface is available in German and English. By default it follows the
 - **Archive** with due dates: driver cards every 28 days, vehicles every 90 days, and a reminder
   starting six months before the driver card expires.
 - **Reports** as PDF or HTML.
+- **Monthly and yearly performance** in the sidebar (working days, working time, driving time, km): the year is
+  shown by default, choosing a month in the calendar switches to that month.
+- **Minimum wage check** (German MiLoG: 13.90 €/h in 2026, 14.60 €/h from 2027): enter the gross hourly wage or the
+  fixed monthly salary in the sidebar; a month below the minimum wage is shown in red right away.
+- **Updates**: TuxoTacho looks for a new version on Codeberg (Help › Check for updates); script installations are
+  updated in place, .deb installations get the new package.
 
-## Installation (all common distributions)
+## Installation
+
+### Debian, Ubuntu, Linux Mint: .deb package
+
+```bash
+sudo apt install ./tuxotacho_<version>_amd64.deb
+```
+
+The package brings its own Qt (PySide6) and installs the card reader service `pcscd` as a dependency.
+Build it yourself with `sh packaging/build-deb.sh` (result in `dist/`).
+
+### All common distributions: install script
 
 ```bash
 ./install.sh

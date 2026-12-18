@@ -29,6 +29,7 @@ class PeriodSummary:
     longest_shift: int = 0
     distance: int = 0
     violations: dict = field(default_factory=dict)
+    partial: bool = False                # month only partly contained in the data
 
     @property
     def label(self) -> str:
@@ -101,6 +102,11 @@ def summarise(an: Analysis, tz) -> tuple[list[PeriodSummary], list[PeriodSummary
         for p in both(v.start.astimezone(tz).date()):
             p.violations[v.category] = p.violations.get(v.category, 0) + 1
 
+    if an.period:
+        a, b = an.period[0].astimezone(tz), an.period[1].astimezone(tz)
+        for (y, m), p in months.items():
+            first_full = (y, m) == (a.year, a.month) and a.day == 1 and a.hour == 0
+            p.partial = (y, m) in ((a.year, a.month), (b.year, b.month)) and not (first_full and (y, m) != (b.year, b.month))
     return ([months[k] for k in sorted(months)], [years[k] for k in sorted(years)])
 
 
@@ -130,15 +136,8 @@ def table_rows(an: Analysis, tz) -> list[tuple[str, list]]:
     """Rows for display: ("month"|"year"|"total", values). Months of a year are followed by its total."""
     from ..model import fmt_minutes
     months, years = summarise(an, tz)
-    p0, p1 = an.period if an.period else (None, None)
-
     def partial(p):
-        if p0 is None or p.month is None:
-            return False
-        a, b = p0.astimezone(tz), p1.astimezone(tz)
-        return (p.year, p.month) in ((a.year, a.month), (b.year, b.month)) and not (
-            (p.year, p.month) == (a.year, a.month) and a.day == 1 and a.hour == 0 and
-            (p.year, p.month) != (b.year, b.month))
+        return p.partial
 
     def row(p, label):
         km = f"{p.distance:,}".replace(",", ".")

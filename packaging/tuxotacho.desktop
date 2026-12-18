@@ -1,16 +1,16 @@
 [Desktop Entry]
 Type=Application
 Name=TuxoTacho
-GenericName=Fahrerkarten-Auswertung
-Comment=Fahrerkarten und Fahrtenschreiber auslesen und auswerten
+GenericName=Driver card analysis
+GenericName[de]=Fahrerkarten-Auswertung
+Comment=Download and analyse tachograph driver cards and vehicle units
+Comment[de]=Fahrerkarten und Fahrtenschreiber auslesen und auswerten
 Exec=tuxotacho %F
 TryExec=tuxotacho
 Icon=tuxotacho
 Terminal=false
 Categories=Office;
 MimeType=application/x-tachograph-ddd;
-Keywords=Fahrerkarte;Tachograph;Fahrtenschreiber;DDD;Lenkzeit;
+Keywords=Tachograph;Driver card;DDD;Driving time;Fahrerkarte;Fahrtenschreiber;Lenkzeit;
 StartupWMClass=tuxotacho
 StartupNotify=true
-Name[de]=TuxoTacho
-GenericName[de]=Fahrerkarten-Auswertung

@@ -136,3 +136,32 @@ class RemainingPanel(QWidget):
         if not rows:
             g.addWidget(QLabel(_("Keine Daten bis zu diesem Zeitpunkt.")), 1, 0)
         self.body.setWidget(w)
+
+
+class RemainingSummary(QFrame):
+    """Compact remaining times for the overview tab (at the end of the last activity)."""
+
+    def __init__(self, view):
+        super().__init__()
+        self.setObjectName("card")
+        g = QGridLayout(self)
+        g.setVerticalSpacing(1)
+        at = default_moment(view.analysis)
+        title = QLabel(_("<b>Restzeiten</b> zum {0}").format(at.astimezone(view.win.tz).strftime("%d.%m.%Y %H:%M"))
+                       if at else _("<b>Restzeiten</b>"))
+        title.setStyleSheet("margin-top:10px;")
+        g.addWidget(title, 0, 0, 1, 2)
+        for c, h in enumerate((_("gemessen"), _("erlaubt"), _("verbleibend")), start=2):
+            g.addWidget(QLabel(f"<b>{h}</b>"), 0, c, Qt.AlignRight)
+        rows = remaining_times(view.analysis, at, view.win.settings, view.win.tz) if at else []
+        for r, x in enumerate(rows, start=1):
+            g.addWidget(QLabel(x.label), r, 0)
+            bar = UsageBar(x.measured, x.allowed)
+            bar.setMinimumWidth(160)
+            g.addWidget(bar, r, 1)
+            for c, val in enumerate((x.measured, x.allowed, x.left), start=2):
+                lab = QLabel(fmt_h(val))
+                if c == 4:
+                    lab.setStyleSheet("color:#c0392b; font-weight:bold;" if val < 0 else "font-weight:bold;")
+                g.addWidget(lab, r, c, Qt.AlignRight)
+        g.setColumnStretch(1, 1)

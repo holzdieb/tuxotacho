@@ -268,3 +268,23 @@ def test_rest_running_at_download_is_not_judged():
     an = analyse(d, now=NOW)
     assert "561-8.2" not in rules(an)
     assert an.shifts[-1].rest_type == "offen"
+
+
+def test_minimum_wage_check():
+    from tuxotacho.analysis.wage import check, minimum_wage
+    assert minimum_wage(2026, 12) == 13.90
+    assert minimum_wage(2027, 1) == 14.60
+    assert check({"type": "hourly", "amount": 18.0}, 2027, 1, 200 * 60).status == "ok"
+    low = check({"type": "hourly", "amount": 14.0}, 2027, 1, 100 * 60)
+    assert low.status == "low" and round(low.missing, 2) == 60.0
+    assert check({"type": "monthly", "amount": 2800}, 2026, 11, 190 * 60).status == "ok"
+    assert check({"type": "monthly", "amount": 2400}, 2026, 11, 190 * 60).status == "low"
+    assert check({"type": "monthly", "amount": 2400}, 2026, 12, 90 * 60, partial=True).status == "partial"
+    assert check({}, 2026, 11, 190 * 60).status == "none"
+
+
+def test_update_version_compare():
+    from tuxotacho.updater import parse_version, newer, Release
+    assert parse_version("v0.10.0") > parse_version("0.9.9")
+    assert newer(Release("99.0.0", "v99.0.0", "", ""))
+    assert not newer(Release("0.0.1", "v0.0.1", "", ""))

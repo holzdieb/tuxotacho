@@ -42,8 +42,25 @@ unter *Extras › Einstellungen › Sprache / Language* (wirkt nach einem Neusta
 - **Menü Kartenleser**: Leser auswählen, Leser testen und Karte prüfen (nur lesen), Status in der Statusleiste, Karte wird beim Stecken automatisch erkannt (Leiste oben mit Name, Fälligkeit und „Jetzt auslesen“), optional sofort auslesen.
 - **Archiv** mit Fristen: Fahrerkarte alle 28 Tage, Fahrzeug alle 90 Tage.
 - **Berichte** als PDF oder HTML.
+- **Monats- und Jahresleistung** in der Seitenleiste (Arbeitstage, Arbeitszeit, Lenkzeit, km): Standard ist das
+  ganze Jahr, ein Monat im Kalender schaltet auf diesen Monat um.
+- **Mindestlohn-Prüfung** (MiLoG: 13,90 €/h in 2026, 14,60 €/h ab 2027): Bruttostundenlohn oder Festgehalt in der
+  Seitenleiste eintragen; ein Monat unter dem Mindestlohn wird sofort rot angezeigt.
+- **Updates**: TuxoTacho sucht auf Codeberg nach einer neuen Version (Hilfe › Nach Updates suchen); Installationen
+  per Skript werden direkt aktualisiert, .deb-Installationen bekommen das neue Paket.
 
-## Installation (alle gängigen Distributionen)
+## Installation
+
+### Debian, Ubuntu, Linux Mint: .deb-Paket
+
+```bash
+sudo apt install ./tuxotacho_<version>_amd64.deb
+```
+
+Das Paket bringt sein eigenes Qt (PySide6) mit und installiert den Kartenleser-Dienst `pcscd` als Abhängigkeit.
+Selbst bauen: `sh packaging/build-deb.sh` (Ergebnis in `dist/`).
+
+### Alle gängigen Distributionen: Installationsskript
 
 ```bash
 ./install.sh
