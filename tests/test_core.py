@@ -1,0 +1,251 @@
+# SPDX-FileCopyrightText: 2026 Christian Rumpf
+# SPDX-License-Identifier: GPL-3.0-or-later
+from datetime import datetime, timedelta, timezone
+
+from tuxotacho.parsers import load_bytes, CardFile, VuFile
+from tuxotacho.analysis.engine import analyse, Settings
+from tuxotacho.model import DRIVE
+
+from builder import card_file, schedule, vu_gen1, vu_gen2
+
+UTC = timezone.utc
+NOW = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def normal_week(start):
+    plan = []
+    for _ in range(5):
+        plan += [("A", 0.5), ("L", 4), ("R", 0.75), ("L", 4), ("A", 0.5), ("R", 14.25)]
+    plan += [("R", 48)]
+    return schedule(start, plan)
+
+
+def rules(an, include_info=False):
+    return sorted(v.rule for v in an.violations if include_info or v.category != "INFO")
+
+
+def test_card_roundtrip():
+    iv = normal_week(datetime(2026, 11, 2, 6, tzinfo=UTC))
+    cf = load_bytes(card_file(iv, last_download=datetime(2026, 11, 20, tzinfo=UTC)))
+    assert isinstance(cf, CardFile)
+    assert not cf.errors, cf.errors
+    assert cf.generation == 1
+    d = cf.to_driver()
+    assert d.surname == "Mustermann"
+    assert d.card_number == "DF00000012345601"
+    assert d.birth_date.year == 1980
+    drive = sum(s.minutes for s in d.segments() if s.activity == DRIVE)
+    assert drive == 5 * 8 * 60
+    assert cf.best("Events_Data")[0]["type"] == 4
+    assert cf.best("Vehicles_Used")[0]["distance"] == 1500
+
+
+def test_clean_week_has_no_violations():
+    iv = normal_week(datetime(2026, 11, 2, 6, tzinfo=UTC))
+    an = analyse(load_bytes(card_file(iv)).to_driver(), now=NOW)
+    assert rules(an) == []
+    assert an.shifts[0].driving == 480
+    assert an.shifts[0].rest_type == "regulär"
+
+
+def test_break_violation():
+    iv = schedule(datetime(2026, 11, 2, 6, tzinfo=UTC), [("L", 5.5), ("R", 0.75), ("L", 2), ("R", 13)])
+    an = analyse(load_bytes(card_file(iv)).to_driver(), now=NOW)
+    v = [x for x in an.violations if x.rule == "561-7"]
+    assert len(v) == 1 and v[0].value == 330 and v[0].category == "SI"
+
+
+def test_split_break_ok():
+    iv = schedule(datetime(2026, 11, 2, 6, tzinfo=UTC),
+                  [("L", 2), ("R", 0.25), ("L", 2.5), ("R", 0.5), ("L", 4), ("R", 13)])
+    an = analyse(load_bytes(card_file(iv)).to_driver(), now=NOW)
+    assert "561-7" not in rules(an)
+
+
+def test_wrong_split_order():
+    iv = schedule(datetime(2026, 11, 2, 6, tzinfo=UTC),
+                  [("L", 2), ("R", 0.5), ("L", 2), ("R", 0.25), ("L", 1), ("R", 13)])
+    an = analyse(load_bytes(card_file(iv)).to_driver(), now=NOW)
+    assert "561-7" in rules(an)
+
+
+def test_daily_driving_and_extensions():
+    plan = []
+    for _ in range(3):
+        plan += [("L", 4.5), ("R", 0.75), ("L", 4.5), ("R", 0.75), ("L", 1), ("R", 12.5)]
+    iv = schedule(datetime(2026, 11, 2, 6, tzinfo=UTC), plan)
+    an = analyse(load_bytes(card_file(iv)).to_driver(), now=NOW)
+    v = [x for x in an.violations if x.rule == "561-6.1"]
+    assert len(v) == 1                     # third 10 h day
+    assert v[0].start.day == 4
+
+
+def test_daily_driving_11h():
+    iv = schedule(datetime(2026, 11, 2, 5, tzinfo=UTC),
+                  [("L", 4.5), ("R", 0.75), ("L", 4.5), ("R", 0.75), ("L", 2), ("R", 12)])
+    an = analyse(load_bytes(card_file(iv)).to_driver(), now=NOW)
+    v = [x for x in an.violations if x.rule == "561-6.1"][0]
+    assert v.value == 660 and v.category == "SI"
+
+
+def test_reduced_daily_rest_count():
+    plan = []
+    for _ in range(5):
+        plan += [("L", 4), ("R", 0.75), ("L", 4), ("A", 4.25), ("R", 10)]
+    plan += [("R", 50)]
+    iv = schedule(datetime(2026, 11, 2, 6, tzinfo=UTC), plan)
+    an = analyse(load_bytes(card_file(iv)).to_driver(), now=NOW)
+    assert rules(an).count("561-8.4") == 1
+
+
+def test_short_daily_rest():
+    iv = schedule(datetime(2026, 11, 2, 6, tzinfo=UTC),
+                  [("L", 4), ("R", 0.75), ("L", 4), ("A", 7.25), ("R", 8), ("L", 4), ("R", 12)])
+    an = analyse(load_bytes(card_file(iv)).to_driver(), now=NOW)
+    v = [x for x in an.violations if x.rule == "561-8.2"]
+    assert len(v) == 1 and v[0].value == 480 and v[0].category == "MI"
+
+
+def test_weekly_rest_6x24():
+    plan = []
+    for _ in range(7):
+        plan += [("L", 4), ("R", 0.75), ("L", 3), ("R", 16.25)]
+    iv = schedule(datetime(2026, 11, 2, 6, tzinfo=UTC), [("R", 1)] + plan)
+    an = analyse(load_bytes(card_file(iv)).to_driver(), now=NOW)
+    # no weekly rest recorded at all -> no 6x24 check possible without a previous weekly rest
+    plan2 = [("R", 46)] + plan + [("R", 46)]
+    iv2 = schedule(datetime(2026, 11, 1, 0, tzinfo=UTC), plan2)
+    an2 = analyse(load_bytes(card_file(iv2)).to_driver(), now=NOW)
+    v = [x for x in an2.violations if x.rule == "561-8.6"]
+    assert len(v) == 1 and v[0].category == "SI"
+
+
+def test_reduced_weekly_compensation():
+    wk = []
+    for _ in range(5):
+        wk += [("L", 4), ("R", 0.75), ("L", 4), ("R", 15.25)]
+    wk = wk[:-1]
+    plan = [("R", 46)] + wk + [("R", 30)] + wk + [("R", 30)] + wk + [("R", 12)]
+    iv = schedule(datetime(2026, 10, 4, 0, tzinfo=UTC), plan)
+    an = analyse(load_bytes(card_file(iv)).to_driver(), now=NOW)
+    assert "561-8.6" in rules(an)                       # two reduced weekly rests in a row
+    assert any(v.rule == "561-8.6b" for v in an.violations)
+
+
+def test_weekly_driving():
+    plan = []
+    for _ in range(7):
+        plan += [("L", 4.5), ("R", 0.75), ("L", 4.5), ("R", 14.25)]
+    iv = schedule(datetime(2026, 11, 2, 0, tzinfo=UTC), plan)
+    an = analyse(load_bytes(card_file(iv)).to_driver(), now=NOW)
+    v = [x for x in an.violations if x.rule == "561-6.2"]
+    assert len(v) == 1 and v[0].value == 63 * 60 and v[0].category == "SI"
+
+
+def test_arbzg_breaks():
+    iv = schedule(datetime(2026, 11, 2, 6, tzinfo=UTC), [("A", 3), ("L", 3.5), ("A", 1), ("R", 14)])
+    an = analyse(load_bytes(card_file(iv)).to_driver(), now=NOW)
+    assert "ArbZG-4" in rules(an)
+
+
+def test_download_overdue():
+    iv = normal_week(datetime(2026, 11, 2, 6, tzinfo=UTC))
+    an = analyse(load_bytes(card_file(iv, last_download=datetime(2026, 10, 1, tzinfo=UTC))).to_driver(), now=NOW)
+    assert "DL-28" in rules(an, include_info=True)
+
+
+def test_vu_gen1():
+    iv = normal_week(datetime(2026, 11, 2, 6, tzinfo=UTC))
+    vf = load_bytes(vu_gen1(iv))
+    assert isinstance(vf, VuFile)
+    assert not vf.errors, vf.errors
+    assert vf.generation == 1
+    assert vf.vehicle == "D B-XY 123"
+    assert vf.technical["identification"]["manufacturer_name"].startswith("Continental")
+    assert len(vf.events["faults"]) == 1 and len(vf.events["events"]) == 1
+    drivers = vf.drivers()
+    assert drivers[0].card_number == "DF00000012345601"
+    drive = sum(s.minutes for s in drivers[0].segments() if s.activity == DRIVE)
+    assert drive == 5 * 8 * 60
+    an = analyse(drivers[0], now=NOW)
+    assert rules(an) == []
+
+
+def test_vu_gen2():
+    iv = normal_week(datetime(2026, 11, 2, 6, tzinfo=UTC))
+    vf = load_bytes(vu_gen2(iv))
+    assert not vf.errors, vf.errors
+    assert vf.generation == 2
+    assert vf.technical["identification"]["manufacturer_name"].startswith("Stoneridge")
+    drivers = vf.drivers()
+    assert drivers[0].surname == "Mustermann"
+    drive = sum(s.minutes for s in drivers[0].segments() if s.activity == DRIVE)
+    assert drive == 5 * 8 * 60
+
+
+def test_month_year_summary():
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+    from tuxotacho.analysis.engine import analyse, Settings
+    from tuxotacho.analysis.summary import summarise, table_rows
+    from tuxotacho.parsers import load_bytes
+    from builder import card_file, schedule
+    utc = timezone.utc
+    iv = schedule(datetime(2026, 1, 30, 6, tzinfo=utc),
+                  [("L", 4), ("R", 0.75), ("L", 4), ("R", 15), ("L", 4), ("R", 0.75), ("A", 2), ("R", 15)])
+    an = analyse(load_bytes(card_file(iv)).to_driver(), Settings())
+    months, years = summarise(an, ZoneInfo("Europe/Berlin"))
+    assert sum(m.shifts for m in months) == years[0].shifts == len(an.shifts)
+    assert sum(m.driving for m in months) == years[0].driving == 12 * 60
+    assert years[0].work >= 120
+    rows = table_rows(an, ZoneInfo("Europe/Berlin"))
+    assert rows[-1][0] == "year"
+
+
+def test_expiry_reminder_monthly():
+    from datetime import datetime, timezone, timedelta
+    from tuxotacho import archive
+    now = datetime(2026, 12, 17, tzinfo=timezone.utc)
+    cfg = {}
+    assert not archive.expiry_reminder_due(cfg, "X", now + timedelta(days=200), now)
+    assert archive.expiry_reminder_due(cfg, "X", now + timedelta(days=150), now)
+    cfg["expiry_reminded"] = {"X": "2026-12"}
+    assert not archive.expiry_reminder_due(cfg, "X", now + timedelta(days=150), now)
+    assert archive.expiry_reminder_due(cfg, "X", now + timedelta(days=150), now + timedelta(days=20))
+
+
+def test_remaining_times():
+    from datetime import datetime, timezone, timedelta
+    from zoneinfo import ZoneInfo
+    from tuxotacho.analysis.engine import analyse, Settings
+    from tuxotacho.analysis.remaining import remaining_times
+    from tuxotacho.parsers import load_bytes
+    from builder import card_file, schedule
+    utc = timezone.utc
+    t0 = datetime(2026, 11, 2, 6, tzinfo=utc)      # Monday
+    iv = schedule(t0, [("L", 4), ("R", 0.75), ("L", 2), ("A", 0.5)])
+    an = analyse(load_bytes(card_file(iv)).to_driver(), Settings())
+    at = t0 + timedelta(hours=7.25)
+    r = {x.label: x for x in remaining_times(an, at, Settings(), ZoneInfo("Europe/Berlin"))}
+    assert r["Tägliche Lenkzeit"].measured == 6 * 60
+    assert r["Lenkzeit ohne Unterbrechung"].measured == 2 * 60
+    assert r["Wöchentliche Lenkzeit"].measured == 6 * 60
+    assert r["Zeit bis zur nächsten Tagesruhezeit (allein fahrend)"].measured == 7 * 60 + 15
+
+
+def test_passenger_12_day_rule():
+    from datetime import datetime, timezone
+    from tuxotacho.analysis.engine import analyse, Settings
+    from tuxotacho.parsers import load_bytes
+    from builder import card_file, schedule
+    t0 = datetime(2026, 9, 5, 0, tzinfo=timezone.utc)
+    plan = [("R", 46)]
+    for _ in range(9):                       # 9 working days without weekly rest
+        plan += [("L", 4), ("R", 0.75), ("L", 3), ("R", 16.25)]
+    plan += [("R", 70)]
+    d = load_bytes(card_file(schedule(t0, plan))).to_driver()
+    goods = [v for v in analyse(d, Settings()).violations if v.rule == "561-8.6"]
+    pax = [v for v in analyse(d, Settings(passenger_12day=True)).violations if v.rule.startswith("561-8.6")
+           and "reduziert" not in v.title]
+    assert goods
+    assert not pax

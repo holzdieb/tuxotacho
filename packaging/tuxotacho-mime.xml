@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-tachograph-ddd">
+    <comment>Tachograph-Download (DDD)</comment>
+    <glob pattern="*.ddd"/><glob pattern="*.DDD"/><glob pattern="*.esm"/><glob pattern="*.tgd"/>
+    <glob pattern="*.c1b"/><glob pattern="*.v1b"/>
+  </mime-type>
+</mime-info>

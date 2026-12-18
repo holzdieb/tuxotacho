@@ -1,0 +1,24 @@
+# Python / Build
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Persönliche Daten – niemals einchecken
+*.ddd
+*.DDD
+*.esm
+*.ESM
+*.tgd
+*.TGD
+*.c1b
+*.C1B
+*.v1b
+*.V1B
+*.log
+Archiv/
+Weitergabe/
+.update*.tar.gz

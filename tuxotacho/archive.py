@@ -1,0 +1,170 @@
+# SPDX-FileCopyrightText: 2026 Christian Rumpf
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Local archive of downloaded files and download deadlines."""
+from __future__ import annotations
+
+import json
+import os
+import re
+from dataclasses import dataclass
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+
+from .parsers import load_file, CardFile, VuFile
+
+
+def migrate_from_tacholinux() -> list[str]:
+    """One-time takeover of data from the old program name TachoLinux (nothing is deleted)."""
+    done = []
+    home = Path.home()
+    cfg_root = Path(os.environ.get("XDG_CONFIG_HOME", home / ".config"))
+    cache_root = Path(os.environ.get("XDG_CACHE_HOME", home / ".cache"))
+    old_arch, new_arch = home / "TachoLinux", home / "TuxoTacho"
+    if old_arch.is_dir() and not new_arch.exists():
+        old_arch.rename(new_arch)
+        done.append(f"Archiv verschoben: {old_arch} → {new_arch}")
+    old_cfg, new_cfg = cfg_root / "tacholinux" / "settings.json", cfg_root / "tuxotacho" / "settings.json"
+    if old_cfg.is_file() and not new_cfg.exists():
+        new_cfg.parent.mkdir(parents=True, exist_ok=True)
+        text = old_cfg.read_text()
+        try:
+            cfg = json.loads(text)
+            a = cfg.get("archive", "")
+            if a.startswith(str(old_arch)) and new_arch.exists() and not old_arch.exists():
+                cfg["archive"] = str(new_arch) + a[len(str(old_arch)):]
+            text = json.dumps(cfg, indent=2, ensure_ascii=False)
+        except ValueError:
+            pass
+        new_cfg.write_text(text)
+        done.append("Einstellungen übernommen")
+    old_cache, new_cache = cache_root / "tacholinux", cache_root / "tuxotacho"
+    if old_cache.is_dir() and not new_cache.exists():
+        old_cache.rename(new_cache)
+    return done
+
+
+def base_dir() -> Path:
+    env = os.environ.get("TUXOTACHO_ARCHIVE")
+    p = Path(env) if env else Path.home() / "TuxoTacho" / "Archiv"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def config_path() -> Path:
+    p = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "tuxotacho"
+    p.mkdir(parents=True, exist_ok=True)
+    return p / "settings.json"
+
+
+def load_config() -> dict:
+    try:
+        return json.loads(config_path().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_config(cfg: dict):
+    config_path().write_text(json.dumps(cfg, indent=2, ensure_ascii=False))
+
+
+def _clean(s: str) -> str:
+    return re.sub(r"[^A-Za-z0-9ÄÖÜäöüß_-]+", "_", s).strip("_") or "unbekannt"
+
+
+def card_filename(cf: CardFile, when: datetime) -> str:
+    """C_YYYYMMDD_HHMM_I_Surname_CARDNO.DDD (usual naming of download tools)."""
+    ident = cf.identification
+    holder = ident.get("holder", {})
+    card = ident.get("card", {})
+    initial = (holder.get("first_names") or "X")[:1]
+    return (f"C_{when:%Y%m%d_%H%M}_{_clean(initial)}_{_clean(holder.get('surname', ''))}_"
+            f"{_clean(card.get('card_number', ''))}.DDD")
+
+
+def vu_filename(vf: VuFile, when: datetime) -> str:
+    reg = (vf.overview.get("vehicle_registration") or {}).get("number", "")
+    return f"M_{when:%Y%m%d_%H%M}_{_clean(reg)}_{_clean(vf.overview.get('vin', ''))}.DDD"
+
+
+def store(raw: bytes, parsed, when: datetime | None = None) -> Path:
+    when = when or datetime.now(timezone.utc)
+    if isinstance(parsed, CardFile):
+        card = parsed.identification.get("card", {}).get("card_number", "unbekannt")
+        folder = base_dir() / "Fahrer" / _clean(card)
+        name = card_filename(parsed, when)
+    else:
+        reg = (parsed.overview.get("vehicle_registration") or {}).get("number", "unbekannt")
+        folder = base_dir() / "Fahrzeuge" / _clean(reg)
+        name = vu_filename(parsed, when)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / name
+    path.write_bytes(raw)
+    return path
+
+
+@dataclass
+class ArchiveEntry:
+    kind: str            # "Fahrer" / "Fahrzeug"
+    key: str
+    label: str
+    latest: datetime | None
+    files: list
+    due: datetime | None
+    expiry: datetime | None = None       # driver card: end of validity
+
+    @property
+    def overdue(self) -> bool:
+        return self.due is not None and self.due < datetime.now(timezone.utc)
+
+
+def scan() -> list[ArchiveEntry]:
+    out = []
+    root = base_dir()
+    for kind, sub, days in (("Fahrer", "Fahrer", 28), ("Fahrzeug", "Fahrzeuge", 90)):
+        d = root / sub
+        if not d.exists():
+            continue
+        for folder in sorted(p for p in d.iterdir() if p.is_dir()):
+            files = sorted(folder.glob("*.DDD"), reverse=True)
+            if not files:
+                continue
+            latest = None
+            expiry = None
+            label = folder.name
+            m = re.match(r"[CM]_(\d{8})_(\d{4})", files[0].name)
+            if m:
+                latest = datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M").replace(tzinfo=timezone.utc)
+            try:
+                p = load_file(files[0])
+                if isinstance(p, CardFile):
+                    h = p.identification.get("holder", {})
+                    label = f"{h.get('surname', '')}, {h.get('first_names', '')}"
+                    expiry = p.identification.get("card", {}).get("expiry_date")
+                else:
+                    label = p.vehicle or folder.name
+            except Exception:
+                pass
+            due = latest + timedelta(days=days) if latest else None
+            out.append(ArchiveEntry(kind, folder.name, label, latest, files, due, expiry))
+    return out
+
+
+EXPIRY_WARN_DAYS = 183     # warn about 6 months before the driver card expires
+
+
+def expiry_reminder_due(cfg: dict, card_number: str, expiry: datetime | None,
+                        now: datetime | None = None) -> bool:
+    """True when the driver card expires within ~6 months and no reminder was shown this month."""
+    if not expiry or not card_number:
+        return False
+    now = now or datetime.now(timezone.utc)
+    if expiry - now > timedelta(days=EXPIRY_WARN_DAYS):
+        return False
+    month = now.strftime("%Y-%m")
+    return cfg.get("expiry_reminded", {}).get(card_number) != month
+
+
+def mark_expiry_reminded(cfg: dict, card_number: str, now: datetime | None = None):
+    now = now or datetime.now(timezone.utc)
+    cfg.setdefault("expiry_reminded", {})[card_number] = now.strftime("%Y-%m")
+    save_config(cfg)

@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tuxotacho"
+version = "0.9.2"
+description = "Fahrerkarten und Fahrtenschreiber (VDO, Stoneridge, ...) unter Linux auslesen und nach VO 561/2006 auswerten"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+authors = [{name = "Christian Rumpf"}]
+requires-python = ">=3.10"
+dependencies = ["PySide6-Essentials>=6.5", "pyscard>=2.0"]
+
+[project.scripts]
+tuxotacho-cli = "tuxotacho.cli:main"
+
+[project.gui-scripts]
+tuxotacho = "tuxotacho.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["tuxotacho*"]
+
+[tool.setuptools.package-data]
+tuxotacho = ["resources/*"]

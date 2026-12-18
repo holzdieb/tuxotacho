@@ -1,0 +1,1837 @@
+# SPDX-FileCopyrightText: 2026 Christian Rumpf
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Qt main window of TuxoTacho."""
+from __future__ import annotations
+
+import sys
+import traceback
+from datetime import datetime, timezone, date, timedelta
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QThread, Signal, QObject, QTimer
+from PySide6.QtGui import QAction, QColor, QIcon, QPalette, QFont, QTextDocument, QPageLayout, QPageSize
+from PySide6.QtWidgets import (
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QTabWidget, QTreeWidget,
+    QTreeWidgetItem, QTableWidget, QTableWidgetItem, QHeaderView, QLabel, QFileDialog, QMessageBox,
+    QSplitter, QToolBar, QDialog, QFormLayout, QComboBox, QCheckBox, QPushButton, QProgressBar,
+    QDialogButtonBox, QRadioButton, QScrollArea, QListWidget, QListWidgetItem, QFrame, QGridLayout, QTextBrowser,
+    QStyle, QSpinBox, QLineEdit, QSystemTrayIcon, QCalendarWidget,
+)
+from PySide6.QtCore import QDate, QLocale
+from PySide6.QtGui import QTextCharFormat
+
+from .. import __version__, __copyright__, archive
+from ..errorlog import log, log_file, setup as setup_errorlog
+from ..analysis.engine import analyse, Settings, Analysis
+from ..binreader import to_jsonable
+from ..model import fmt_minutes, DriverData, DayRecord
+from ..parsers import load_file, load_bytes, CardFile, VuFile, ParseError
+from ..parsers.card import FILE_TITLES
+from ..parsers.vu import BLOCK_TITLES
+from ..report import html_report, CAT_COLORS, CAT_LABELS, tzinfo, fdt
+from .widgets import TimelineWidget, SpeedChart, OverviewStrip, SpanChart
+
+ACCENT = "#0b7a75"
+
+
+# ---------------------------------------------------------------------------
+def make_settings(cfg: dict) -> Settings:
+    st = Settings()
+    st.unknown_as_rest = cfg.get("unknown_as_rest", True)
+    st.check_arbzg = cfg.get("check_arbzg", True)
+    st.international_derogation = cfg.get("international", False)
+    st.availability_as_break = cfg.get("availability_as_break", False)
+    st.passenger_12day = cfg.get("transport", "goods") == "passenger_int"
+    if st.passenger_12day:
+        st.international_derogation = False
+    return st
+
+
+def table(headers: list[str], rows: list[list], colors: dict | None = None) -> QTableWidget:
+    t = QTableWidget(len(rows), len(headers))
+    t.setHorizontalHeaderLabels(headers)
+    t.verticalHeader().setVisible(False)
+    t.setEditTriggers(QTableWidget.NoEditTriggers)
+    t.setSelectionBehavior(QTableWidget.SelectRows)
+    t.setAlternatingRowColors(True)
+    t.setWordWrap(True)
+    for r, row in enumerate(rows):
+        for c, val in enumerate(row):
+            it = QTableWidgetItem("" if val is None else str(val))
+            if colors and (r, c) in colors:
+                it.setBackground(QColor(colors[(r, c)]))
+                it.setForeground(QColor("white"))
+            t.setItem(r, c, it)
+    t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+    t.horizontalHeader().setStretchLastSection(True)
+    return t
+
+
+def day_detail_widget(an: Analysis, day, tz) -> QWidget:
+    """Activities, totals and violations of one local calendar day."""
+    from ..model import ACTIVITY_LABELS, Segment
+    start = datetime(day.year, day.month, day.day, tzinfo=tz)
+    end = start + timedelta(days=1)
+    segs = []
+    for s_ in an.segments:
+        a, b = max(s_.start, start), min(s_.end, end)
+        if b > a:
+            segs.append((a, b, s_))
+    tot = {}
+    rows = []
+    for a, b, s_ in segs:
+        m = int((b - a).total_seconds() // 60)
+        tot[s_.activity] = tot.get(s_.activity, 0) + m
+        flags = []
+        if s_.manual:
+            flags.append("nachgetragen")
+        if s_.crew:
+            flags.append("Mehrfahrer")
+        if not s_.card_inserted:
+            flags.append("ohne Karte")
+        rows.append([a.astimezone(tz).strftime("%H:%M"),
+                     "24:00" if b == end else b.astimezone(tz).strftime("%H:%M"),
+                     fmt_minutes(m), ACTIVITY_LABELS.get(s_.activity, "?"), s_.vehicle or "", ", ".join(flags)])
+    km = sum(d.distance for d in an.driver.days if d.date.date() == day and d.distance < 9999)
+    w = QWidget()
+    v = QVBoxLayout(w)
+    v.setContentsMargins(0, 0, 0, 0)
+    summ = (f"Lenken <b>{fmt_minutes(tot.get(3, 0))}</b> · Arbeit <b>{fmt_minutes(tot.get(2, 0))}</b> · "
+            f"Bereitschaft <b>{fmt_minutes(tot.get(1, 0))}</b> · Ruhe/Pause <b>{fmt_minutes(tot.get(0, 0))}</b>"
+            f" · Arbeitszeit <b>{fmt_minutes(tot.get(3, 0) + tot.get(2, 0))}</b> · <b>{km} km</b>")
+    shifts = [sh for sh in an.shifts if sh.start < end and sh.end > start]
+    for sh in shifts:
+        summ += (f"<br>Schicht {fdt(sh.start, tz)} – {fdt(sh.end, tz)}: Lenken {fmt_minutes(sh.driving)}, "
+                 f"Ruhezeit danach {fmt_minutes(sh.rest.rest) + ' (' + sh.rest_type + ')' if sh.rest else 'offen'}")
+    lab = QLabel(summ)
+    lab.setWordWrap(True)
+    v.addWidget(lab)
+    tabs = QTabWidget()
+    tabs.addTab(table(["Von", "Bis", "Dauer", "Tätigkeit", "Fahrzeug", "Hinweis"], rows), "Tätigkeiten des Tages")
+    vis = [x for x in an.violations if x.start < end and x.end > start]
+    vrows, colors = [], {}
+    for i, x in enumerate(vis):
+        vrows.append([fdt(x.start, tz), fdt(x.end, tz), x.category, x.title, x.text, x.legal])
+        colors[(i, 2)] = CAT_COLORS.get(x.category, "#555")
+    tabs.addTab(table(["Beginn", "Ende", "Kat.", "Verstoß", "Details", "Rechtsgrundlage"], vrows, colors),
+                f"Verstöße an diesem Tag ({len([x for x in vis if not x.is_info])})")
+    v.addWidget(tabs, 1)
+    return w
+
+
+def summary_tab(an: Analysis, tz) -> QWidget:
+    from ..analysis.summary import table_rows, HEADERS, NOTE
+    rows = table_rows(an, tz)
+    t = table(HEADERS, [r for _, r in rows])
+    hl = t.palette().color(QPalette.AlternateBase)
+    for i, (kind, _) in enumerate(rows):
+        if kind == "month":
+            continue
+        for c in range(t.columnCount()):
+            it = t.item(i, c)
+            f = it.font()
+            f.setBold(True)
+            it.setFont(f)
+            if kind == "total":
+                it.setBackground(QColor("#0b4f6c"))
+                it.setForeground(QColor("white"))
+    for c in range(1, t.columnCount()):
+        for i in range(t.rowCount()):
+            t.item(i, c).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+    w = QWidget()
+    v = QVBoxLayout(w)
+    v.setContentsMargins(0, 0, 0, 0)
+    v.addWidget(t, 1)
+    n = QLabel(NOTE)
+    n.setWordWrap(True)
+    n.setStyleSheet("color: palette(placeholder-text); padding: 4px;")
+    v.addWidget(n)
+    return w
+
+
+def fmt_value(v, tz) -> str:
+    if isinstance(v, datetime):
+        return v.astimezone(tz).strftime("%d.%m.%Y %H:%M:%S")
+    if isinstance(v, date):
+        return v.strftime("%d.%m.%Y")
+    if v is None:
+        return "-"
+    if isinstance(v, bool):
+        return "ja" if v else "nein"
+    s = str(v)
+    return s if len(s) < 120 else s[:117] + "…"
+
+
+def fill_tree(parent: QTreeWidgetItem, value, tz, depth=0):
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if k.startswith("_"):
+                continue
+            it = QTreeWidgetItem([str(k), "" if isinstance(v, (dict, list)) else fmt_value(v, tz)])
+            parent.addChild(it)
+            fill_tree(it, v, tz, depth + 1)
+    elif isinstance(value, list):
+        parent.setText(1, f"{len(value)} Einträge")
+        for i, v in enumerate(value[:2000]):
+            if isinstance(v, DayRecord):
+                tot = v.totals()
+                it = QTreeWidgetItem([v.date.strftime("%d.%m.%Y"),
+                                      f"Lenken {fmt_minutes(tot[3])}, Arbeit {fmt_minutes(tot[2])}, "
+                                      f"{v.distance} km, {len(v.segments)} Abschnitte"])
+                parent.addChild(it)
+                continue
+            if isinstance(v, (tuple,)) and len(v) == 2 and isinstance(v[0], datetime):
+                it = QTreeWidgetItem([fmt_value(v[0], tz), f"{len(v[1])} Sekundenwerte, max {max(v[1])} km/h"])
+                parent.addChild(it)
+                continue
+            it = QTreeWidgetItem([f"[{i + 1}]", "" if isinstance(v, (dict, list)) else fmt_value(v, tz)])
+            parent.addChild(it)
+            fill_tree(it, v, tz, depth + 1)
+
+
+def info_panel(title: str, subtitle: str, pairs: list[tuple[str, str]]) -> QWidget:
+    """Stammdaten für die Seitenleiste: Abschnitte ("## Titel") mit zweispaltigen Zeilen."""
+    w = QFrame()
+    w.setObjectName("card")
+    v = QVBoxLayout(w)
+    v.setSpacing(2)
+    head = QLabel(f"<b style='font-size:12pt'>{title}</b><br><span>{subtitle}</span>")
+    head.setWordWrap(True)
+    v.addWidget(head)
+    grid = None
+    row = 0
+    for k, val in pairs:
+        if k.startswith("## "):
+            sec = QLabel(f"<b>{k[3:]}</b>")
+            sec.setStyleSheet("margin-top:8px; border-bottom:1px solid palette(mid); padding-bottom:2px;")
+            v.addWidget(sec)
+            grid = None
+            continue
+        if grid is None:
+            gw = QWidget()
+            grid = QGridLayout(gw)
+            grid.setContentsMargins(0, 2, 0, 0)
+            grid.setHorizontalSpacing(10)
+            grid.setVerticalSpacing(1)
+            grid.setColumnStretch(1, 1)
+            v.addWidget(gw)
+            row = 0
+        lk = QLabel(k + ":")
+        lk.setStyleSheet("color: palette(placeholder-text);")
+        lv = QLabel(val or "-")
+        lv.setWordWrap(True)
+        lv.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        grid.addWidget(lk, row, 0, Qt.AlignTop)
+        grid.addWidget(lv, row, 1)
+        row += 1
+    v.addStretch(1)
+    return w
+
+
+def info_grid(pairs: list[tuple[str, str]]) -> QWidget:
+    w = QFrame()
+    w.setObjectName("card")
+    g = QGridLayout(w)
+    for i, (k, v) in enumerate(pairs):
+        lk = QLabel(k)
+        lk.setStyleSheet("color: palette(placeholder-text); font-weight: 600;")
+        lv = QLabel(v)
+        lv.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        g.addWidget(lk, i, 0, Qt.AlignTop)
+        g.addWidget(lv, i, 1, Qt.AlignTop)
+    g.setColumnStretch(1, 1)
+    return w
+
+
+class Badge(QLabel):
+    def __init__(self, text, on_click=None):
+        super().__init__(text)
+        self.on_click = on_click
+        if on_click:
+            self.setCursor(Qt.PointingHandCursor)
+            self.setToolTip("Klicken: nur diese Beanstandungen anzeigen")
+
+    def mousePressEvent(self, ev):
+        if self.on_click:
+            self.on_click()
+
+
+def badge_row(counts: dict, on_click=None) -> QWidget:
+    w = QWidget()
+    h = QHBoxLayout(w)
+    h.setContentsMargins(0, 0, 0, 0)
+    for cat in ("MSI", "VSI", "SI", "MI", "ArbZG", "INFO"):
+        n = counts.get(cat, 0)
+        lab = Badge(f"<div style='font-size:20pt;font-weight:700'>{n}</div><div>{cat} · {CAT_LABELS[cat]}</div>",
+                    (lambda c=cat: on_click(c)) if on_click and n else None)
+        lab.setAlignment(Qt.AlignCenter)
+        col = CAT_COLORS[cat] if n else "#9aa5ab"
+        lab.setStyleSheet(f"background:{col};color:white;border-radius:8px;padding:8px 12px;")
+        h.addWidget(lab)
+    return w
+
+
+def objection_text(v) -> str:
+    """What exactly is objected: actual vs. allowed value."""
+    if v.rule == "DL-28":
+        return f"Ist: <b>{v.value // 1440} Tage</b> · erlaubt: höchstens 28 Tage"
+    if not v.limit:
+        return ""
+    if v.value > v.limit:
+        return (f"Ist: <b>{fmt_minutes(v.value)} h</b> · erlaubt: höchstens {fmt_minutes(v.limit)} h · "
+                f"<span style='color:#c0392b'><b>{fmt_minutes(v.value - v.limit)} h zu viel</b></span>")
+    return (f"Ist: <b>{fmt_minutes(v.value)} h</b> · vorgeschrieben: mindestens {fmt_minutes(v.limit)} h · "
+            f"<span style='color:#c0392b'><b>{fmt_minutes(v.limit - v.value)} h zu wenig</b></span>")
+
+
+class ViolationsDialog(QDialog):
+    """Nur die Beanstandungen einer Kategorie – mit genau dem betroffenen Zeitraum."""
+
+    def __init__(self, view, category: str):
+        super().__init__(view)
+        self.view, self.tz = view, view.win.tz
+        self.items = [v for v in view.analysis.violations if v.category == category]
+        self.setWindowTitle(f"{category} · {CAT_LABELS[category]} – {len(self.items)} Beanstandungen")
+        self.resize(1100, 640)
+        lay = QHBoxLayout(self)
+        self.list = QListWidget()
+        self.list.setMaximumWidth(420)
+        self.list.setWordWrap(True)
+        for v in self.items:
+            it = QListWidgetItem(f"{fdt(v.start, self.tz, '%d.%m.%Y %H:%M')}\n{v.title}")
+            self.list.addItem(it)
+        lay.addWidget(self.list)
+        self.detail = QScrollArea()
+        self.detail.setWidgetResizable(True)
+        lay.addWidget(self.detail, 1)
+        self.list.currentRowChanged.connect(self.show_item)
+        if self.items:
+            self.list.setCurrentRow(0)
+
+    def show_item(self, row):
+        if row < 0:
+            return
+        v = self.items[row]
+        tz = self.tz
+        end = v.end or v.start
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        col = CAT_COLORS.get(v.category, "#555")
+        head = QLabel(f"<span style='background:{col};color:white;padding:2px 6px'><b>{v.category}</b></span> "
+                      f"<b style='font-size:13pt'>{v.title}</b>")
+        lay.addWidget(head)
+        info = QLabel(
+            f"<p>Zeitraum: <b>{fdt(v.start, tz)} – {fdt(end, tz)}</b></p>"
+            f"<p>{objection_text(v)}</p><p>{v.text}</p>"
+            f"<p style='color:gray'>Rechtsgrundlage: {v.legal}</p>")
+        info.setWordWrap(True)
+        info.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        lay.addWidget(info)
+        if end > v.start:
+            lay.addWidget(SpanChart(self.view.analysis.segments, v.start, end, tz))
+            from ..model import ACTIVITY_LABELS
+            rows = []
+            for s_ in self.view.analysis.segments:
+                a, b = max(s_.start, v.start), min(s_.end, end)
+                if b <= a:
+                    continue
+                rows.append([fdt(a, tz), fdt(b, tz), fmt_minutes(int((b - a).total_seconds() // 60)),
+                             ACTIVITY_LABELS.get(s_.activity, "?"), s_.vehicle or ""])
+            lay.addWidget(QLabel(f"<b>Tätigkeiten im beanstandeten Zeitraum ({len(rows)})</b>"))
+            lay.addWidget(table(["Von", "Bis", "Dauer", "Tätigkeit", "Fahrzeug"], rows), 1)
+        else:
+            lay.addStretch(1)
+        self.detail.setWidget(w)
+
+
+# ---------------------------------------------------------------------------
+class DriverView(QWidget):
+    """Analysis of one driver: overview, timeline, violations, weeks, shifts, card data."""
+
+    def __init__(self, driver: DriverData, window: "MainWindow", card: CardFile | None = None):
+        super().__init__()
+        self.driver = driver
+        self.card = card
+        self.win = window
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        self.strip = OverviewStrip(on_day=lambda d: self.goto_day(d))
+        self.strip.setToolTip("Übersicht der letzten 8 Wochen – Klick öffnet den Tag, Mausrad blättert")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.strip)
+        lay.addWidget(self.tabs)
+        self.refresh()
+
+    def refresh(self):
+        tz = self.win.tz
+        cur = self.tabs.currentIndex()
+        self.tabs.clear()
+        self.analysis = an = analyse(self.driver, self.win.settings)
+        d = self.driver
+
+        # overview
+        ov = QWidget()
+        v = QVBoxLayout(ov)
+        head = QLabel(f"<h2 style='margin:0'>{d.display_name}</h2><span>{d.source}</span>")
+        v.addWidget(head)
+        lang = {"de": "Deutsch", "en": "Englisch", "pl": "Polnisch", "fr": "Französisch", "nl": "Niederländisch",
+                "cs": "Tschechisch", "ro": "Rumänisch", "it": "Italienisch", "es": "Spanisch"}
+        pairs = [("## Karteninhaber", ""), ("Nachname", d.surname or "-"), ("Vorname", d.first_names or "-"),
+                 ("Geburtstag", fmt_value(d.birth_date, tz) if d.birth_date else "-")]
+        if self.card is not None:
+            ident = self.card.identification
+            c = ident.get("card", {})
+            lg = (ident.get("holder", {}) or {}).get("language")
+            if lg:
+                pairs.append(("Sprache", lang.get(str(lg).lower(), lg)))
+            pairs += [("## Fahrerkarte", ""), ("Nummer", d.card_number or "-"),
+                      ("Behörde", c.get("issuing_authority", "-")), ("Land", c.get("issuing_state", "-")),
+                      ("Ausgestellt", fmt_value(c.get("issue_date"), tz)[:10]),
+                      ("Gültig seit", fmt_value(c.get("validity_begin"), tz)[:10]),
+                      ("Gültig bis", fmt_value(c.get("expiry_date"), tz)[:10]),
+                      ("Generation", self.card.generation_label)]
+            lic = self.card.best("Driving_Licence_Info") or {}
+            if lic:
+                pairs += [("## Führerschein", ""), ("Nummer", lic.get("number", "-")),
+                          ("Behörde", lic.get("issuing_authority", "-")), ("Land", lic.get("issuing_nation", "-"))]
+            pairs += [("## Letzter Download", ""),
+                      ("Datum", fmt_value(d.last_download, tz) if d.last_download else "-")]
+        else:
+            pairs.append(("Kartennummer", d.card_number or "-"))
+        pairs += [("## Auswertung", ""),
+                  ("Zeitraum", f"{fdt(an.period[0], tz, '%d.%m.%Y')} – {fdt(an.period[1], tz, '%d.%m.%Y')}"
+                   if an.period else "-"),
+                  ("Arbeitstage", str(len(an.shifts))),
+                  ("Lenkzeit gesamt", fmt_minutes(sum(s.driving for s in an.shifts)) + " h")]
+        self.info_pairs = pairs
+        self.info_title = (d.display_name, d.source)
+        v.addWidget(QLabel("<b>Ergebnis der Auswertung</b>"))
+        v.addWidget(badge_row(an.counts(), lambda cat: ViolationsDialog(self, cat).show()))
+        if self.card is not None:
+            exp = self.card.identification.get("card", {}).get("expiry_date")
+            if isinstance(exp, datetime) and exp - datetime.now(timezone.utc) <= timedelta(days=archive.EXPIRY_WARN_DAYS):
+                left = (exp - datetime.now(timezone.utc)).days
+                msg = (f"Fahrerkarte abgelaufen seit {fdt(exp, tz, '%d.%m.%Y')}" if left < 0 else
+                       f"Fahrerkarte läuft am {fdt(exp, tz, '%d.%m.%Y')} ab (noch {left} Tage) – "
+                       "neue Karte spätestens 15 Werktage vorher beantragen.")
+                w_ = QLabel(f"<b>{msg}</b>")
+                w_.setStyleSheet("background:#c0392b;color:white;border-radius:6px;padding:8px;")
+                v.addWidget(w_)
+        if self.card is not None and self.card.errors:
+            v.addWidget(QLabel("<span style='color:#c0392b'>Lesefehler: " + "; ".join(self.card.errors) + "</span>"))
+        v.addStretch(1)
+        self.tabs.addTab(ov, "Übersicht")
+        self.strip.set_data(an.segments, tz)
+        if an.segments:
+            from .remaining_view import RemainingPanel
+            self.remaining = RemainingPanel(self)
+            self.tabs.addTab(self.remaining, "Restzeiten")
+
+        # timeline
+        tl = TimelineWidget()
+        tl.set_data(an.segments, an.violations, tz)
+        sc = QScrollArea()
+        sc.setWidgetResizable(True)
+        sc.setWidget(tl)
+        legend = QLabel("  ".join(
+            f"<span style='background:{c}'>&nbsp;&nbsp;&nbsp;&nbsp;</span> {n}" for c, n in
+            (("#e4572e", "Lenken"), ("#2e86ab", "Arbeit"), ("#f2c14e", "Bereitschaft"), ("#8fbc8f", "Ruhe"),
+             ("#d9d9d9", "keine Daten"))) + "   ▼ Verstoß  · gemustert = nachgetragen")
+        box = QWidget()
+        bl = QVBoxLayout(box)
+        # day navigation (visible in single-day mode)
+        self.day_nav = QWidget()
+        nl = QHBoxLayout(self.day_nav)
+        nl.setContentsMargins(0, 0, 0, 0)
+        prev_b, next_b = QPushButton("◀ Vortag"), QPushButton("Folgetag ▶")
+        self.day_title = QLabel()
+        all_b = QPushButton("Alle Tage anzeigen")
+        prev_b.clicked.connect(lambda: self.step_day(-1))
+        next_b.clicked.connect(lambda: self.step_day(1))
+        all_b.clicked.connect(lambda: self.show_day(None))
+        nl.addWidget(prev_b)
+        nl.addWidget(self.day_title, 1, Qt.AlignCenter)
+        nl.addWidget(next_b)
+        nl.addWidget(all_b)
+        self.day_nav.hide()
+        bl.addWidget(self.day_nav)
+        bl.addWidget(legend)
+        bl.addWidget(sc, 1)
+        self.day_detail = QWidget()
+        self.day_detail_lay = QVBoxLayout(self.day_detail)
+        self.day_detail_lay.setContentsMargins(0, 0, 0, 0)
+        self.day_detail.hide()
+        bl.addWidget(self.day_detail, 3)
+        self.timeline, self.timeline_scroll = tl, sc
+        self.current_day = None
+        self.timeline_tab = self.tabs.addTab(box, "Tätigkeiten")
+        # calendar data: local date -> (driving, work, worst category)
+        self.day_info = {}
+        for s_ in an.segments:
+            dday = s_.start.astimezone(tz).date()
+            dr, wk, cat = self.day_info.get(dday, (0, 0, None))
+            if s_.activity == 3:
+                dr += s_.minutes
+            elif s_.activity == 2:
+                wk += s_.minutes
+            self.day_info[dday] = (dr, wk, cat)
+        order = ["MSI", "VSI", "SI", "MI", "ArbZG"]
+        for vi in an.violations:
+            if vi.category not in order:
+                continue
+            dday = vi.start.astimezone(tz).date()
+            dr, wk, cat = self.day_info.get(dday, (0, 0, None))
+            if cat is None or order.index(vi.category) < order.index(cat):
+                self.day_info[dday] = (dr, wk, vi.category)
+
+        # violations
+        rows, colors = [], {}
+        for i, vi in enumerate(an.violations):
+            rows.append([fdt(vi.start, tz), fdt(vi.end, tz), vi.category, vi.title, vi.text, vi.legal])
+            colors[(i, 2)] = CAT_COLORS.get(vi.category, "#555")
+        t = table(["Beginn", "Ende", "Kat.", "Verstoß", "Details", "Rechtsgrundlage"], rows, colors)
+        hh = t.horizontalHeader()
+        hh.setSectionResizeMode(3, QHeaderView.Interactive)
+        t.setColumnWidth(3, 300)
+        hh.setSectionResizeMode(4, QHeaderView.Stretch)
+        QTimer.singleShot(0, t.resizeRowsToContents)
+        t.horizontalHeader().sectionResized.connect(lambda *a: t.resizeRowsToContents())
+        self.tabs.addTab(t, f"Verstöße ({len([x for x in an.violations if not x.is_info])})")
+
+        # weeks
+        rows = [[f"KW {w.monday.isocalendar()[1]}/{w.monday.isocalendar()[0]}", w.monday.strftime("%d.%m.%Y"),
+                 fmt_minutes(w.driving), fmt_minutes(w.work), fmt_minutes(w.available),
+                 fmt_minutes(w.driving + w.work), w.extensions] for w in an.weeks]
+        colors = {}
+        for i, w in enumerate(an.weeks):
+            if w.driving > 56 * 60:
+                colors[(i, 2)] = "#c0392b"
+            if w.driving + w.work > 60 * 60:
+                colors[(i, 5)] = "#5d6d7e"
+        self.tabs.addTab(table(["Woche", "ab Montag", "Lenken", "Arbeit", "Bereitschaft", "Arbeitszeit (ArbZG)",
+                                "10-h-Tage"], rows, colors), "Wochen")
+
+        # shifts
+        rows = []
+        for s in an.shifts:
+            rows.append([fdt(s.start, tz), fdt(s.end, tz), fmt_minutes(s.driving), fmt_minutes(s.work),
+                         fmt_minutes(s.available), fmt_minutes(s.breaks),
+                         f"{fmt_minutes(s.rest.rest)} ({fmt_minutes(s.rest_in_window)} in 24 h)" if s.rest else "offen",
+                         s.rest_type, "ja" if s.crew else ""])
+        self.tabs.addTab(table(["Beginn", "Ende", "Lenken", "Arbeit", "Bereitsch.", "Pausen", "Ruhezeit danach",
+                                "Art der Ruhezeit", "Mehrfahrer"], rows), "Arbeitstage")
+        self.tabs.addTab(summary_tab(an, tz), "Monate / Jahre")
+
+        if self.card is not None:
+            self._card_tabs(tz)
+        if 0 <= cur < self.tabs.count():
+            self.tabs.setCurrentIndex(cur)
+
+    def _card_tabs(self, tz):
+        cf = self.card
+        ev = cf.best("Events_Data") or []
+        self.tabs.addTab(table(["Beginn", "Ende", "Ereignis", "Fahrzeug"],
+                               [[fdt(e["begin"], tz), fdt(e["end"], tz), e["description"],
+                                 f"{e['vehicle']['nation']} {e['vehicle']['number']}"] for e in ev]),
+                         f"Ereignisse ({len(ev)})")
+        fa = cf.best("Faults_Data") or []
+        self.tabs.addTab(table(["Beginn", "Ende", "Störung", "Fahrzeug"],
+                               [[fdt(e["begin"], tz), fdt(e["end"], tz), e["description"],
+                                 f"{e['vehicle']['nation']} {e['vehicle']['number']}"] for e in fa]),
+                         f"Störungen ({len(fa)})")
+        ve = cf.best("Vehicles_Used") or []
+        self.tabs.addTab(table(["Erste Nutzung", "Letzte Nutzung", "Kennzeichen", "km Beginn", "km Ende", "Strecke",
+                                "FIN"],
+                               [[fdt(x["first_use"], tz), fdt(x["last_use"], tz),
+                                 f"{x['vehicle']['nation']} {x['vehicle']['number']}", x["odometer_begin"],
+                                 x["odometer_end"], x.get("distance"), x.get("vin", "")] for x in reversed(ve)]),
+                         f"Fahrzeuge ({len(ve)})")
+        ca = cf.best("Control_Activity_Data") or {}
+        ca = [ca] if isinstance(ca, dict) and ca.get("time") else (ca if isinstance(ca, list) else [])
+        rows = []
+        for x in ca:
+            bits = x.get("control_bits")
+            txt = x.get("control_type", "")
+            has = (lambda bit, word: "✔" if (bits & bit if bits is not None else word in txt) else "")
+            t = x.get("time")
+            cc = x.get("control_card") or {}
+            veh = x.get("vehicle") or {}
+            rows.append([t.astimezone(tz).isocalendar()[1] if t else "", fdt(t, tz),
+                         f"{veh.get('nation', '')} {veh.get('number', '')}".strip(),
+                         has(0x80, "Karte heruntergeladen"), has(0x40, "FE heruntergeladen"),
+                         has(0x10, "Anzeige"), has(0x20, "Ausdruck"), has(0x08, "Straßenkontrolle"),
+                         cc.get("type", ""), f"{cc.get('nation', '')} {cc.get('number', '')}".strip(),
+                         (f"{fdt(x['download_begin'], tz, '%d.%m.%Y')} – {fdt(x['download_end'], tz, '%d.%m.%Y')}"
+                          if x.get("download_begin") else "")])
+        kt = table(["KW", "Datum", "Fahrzeug", "Download Karte", "Download Speicher", "Anzeige", "Drucken",
+                    "Straßenkontrolle", "Kartentyp", "Kartennummer", "Heruntergeladener Zeitraum"], rows)
+        for r_ in range(kt.rowCount()):
+            for c_ in range(3, 8):
+                kt.item(r_, c_).setTextAlignment(Qt.AlignCenter)
+                kt.item(r_, c_).setForeground(QColor("#0b7a75"))
+        self.tabs.addTab(kt, f"Kontrollen ({len(ca)})")
+        sc_ = cf.best("Specific_Conditions") or []
+        self.tabs.addTab(table(["Zeit", "Sonderfall"],
+                               [[fdt(x["time"], tz), x.get("description", "")] for x in reversed(sc_)]),
+                         f"Sonderfälle ({len(sc_)})")
+        pl = cf.best("Places") or []
+        self.tabs.addTab(table(["Zeit", "Eintrag", "Land", "Region", "km-Stand", "GNSS"],
+                               [[fdt(x["time"], tz), x["entry"], x["country"], x["region"], x["odometer"],
+                                 (f"{x['gnss'].get('lat')}, {x['gnss'].get('lon')}" if x.get("gnss") else "")]
+                                for x in reversed(pl)]), f"Orte ({len(pl)})")
+        # all raw data as tree
+        tree = QTreeWidget()
+        tree.setHeaderLabels(["Datenelement", "Wert"])
+        tree.setAlternatingRowColors(True)
+        for gen in (1, 2):
+            data = cf.data.get(gen) or {}
+            if not data:
+                continue
+            root = QTreeWidgetItem([f"Anwendung Generation {gen}", ""])
+            tree.addTopLevelItem(root)
+            for name, val in data.items():
+                it = QTreeWidgetItem([FILE_TITLES.get(name, name), ""])
+                it.setToolTip(0, name)
+                root.addChild(it)
+                fill_tree(it, val, tz)
+            root.setExpanded(True)
+        tree.header().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        from .mapview import MapPanel, points_from_card
+        pts = points_from_card(cf)
+        self.map_panel = MapPanel(pts, tz)
+        self.map_tab = self.tabs.addTab(self.map_panel, f"Karte ({len(pts)})")
+        self.tabs.addTab(tree, "Alle Kartendaten")
+
+    def goto_day(self, day, prefer_map: bool = False):
+        self.strip.show_until(day)
+        mp = getattr(self, "map_panel", None)
+        if mp is not None:
+            i = mp.day.findData(day)
+            if i >= 0:
+                mp.day.setCurrentIndex(i)
+        if prefer_map and mp is not None and self.tabs.currentIndex() == self.map_tab:
+            return
+        self.tabs.setCurrentIndex(self.timeline_tab)
+        self.show_day(day)
+
+    def step_day(self, delta):
+        days = [d.date() for d in self.timeline.all_days]
+        if self.current_day in days:
+            i = days.index(self.current_day) + delta
+            if 0 <= i < len(days):
+                self.show_day(days[i])
+                self.win.calendar.setSelectedDate(QDate(days[i].year, days[i].month, days[i].day))
+
+    def show_day(self, day):
+        """Single-day view of the activities tab (day=None: all days)."""
+        self.current_day = day
+        self.timeline.highlight = None
+        self.timeline.show_only(day)
+        self.timeline_scroll.verticalScrollBar().setValue(0)
+        self.day_nav.setVisible(day is not None)
+        self.day_detail.setVisible(day is not None)
+        self.timeline_scroll.setMaximumHeight(self.timeline.sizeHint().height() + 6 if day else 16777215)
+        while self.day_detail_lay.count():
+            it = self.day_detail_lay.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        if day is None:
+            return
+        self.day_detail_lay.addWidget(day_detail_widget(self.analysis, day, self.win.tz))
+        names = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+        self.day_title.setText(f"<b>{names[day.weekday()]}, {day:%d.%m.%Y}</b>")
+
+    def report_html(self) -> str:
+        return html_report(self.analysis, self.win.tz_name)
+
+
+class VuView(QWidget):
+    def __init__(self, vu: VuFile, window: "MainWindow"):
+        super().__init__()
+        self.vu = vu
+        self.win = window
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.tabs)
+        self.refresh()
+
+    def refresh(self):
+        tz = self.win.tz
+        vu = self.vu
+        self.tabs.clear()
+        o, t = vu.overview, vu.technical
+        ident = t.get("identification", {})
+        ov = QWidget()
+        v = QVBoxLayout(ov)
+        v.addWidget(QLabel(f"<h2 style='margin:0'>Fahrzeug {vu.vehicle}</h2><span>Massenspeicher · "
+                           f"{vu.generation_label}</span>"))
+        pairs = [("Hersteller", ident.get("manufacturer_name", "-")),
+                 ("Teilenummer", ident.get("part_number", "-")),
+                 ("Seriennummer", str((ident.get("serial") or {}).get("serial", "-"))),
+                 ("Software", f"{ident.get('software_version', '')} (installiert {fmt_value(ident.get('software_installation'), tz)})"),
+                 ("Bauartgenehmigung", ident.get("approval_number", "-")),
+                 ("FIN", o.get("vin", "-")),
+                 ("Datum/Uhrzeit FE", fmt_value(o.get("current_time"), tz)),
+                 ("Daten verfügbar", f"{fmt_value(o.get('downloadable_from'), tz)} – {fmt_value(o.get('downloadable_to'), tz)}"),
+                 ("Letzter Download", fmt_value((o.get("last_download") or {}).get("time"), tz) + " " +
+                  str((o.get("last_download") or {}).get("company", ""))),
+                 ("Gesteckte Karten", f"Fahrer: {(o.get('card_slots') or {}).get('driver', '-')}, "
+                                      f"Beifahrer: {(o.get('card_slots') or {}).get('codriver', '-')}")]
+        cal = t.get("calibrations") or []
+        if cal:
+            last = cal[-1]
+            pairs.append(("Nächste Prüfung (§ 57b StVZO)", fmt_value(last.get("next_calibration"), tz)))
+        self.info_pairs = pairs
+        self.info_title = (f"Fahrzeug {vu.vehicle}", f"Massenspeicher · {vu.generation_label}")
+        if vu.errors:
+            v.addWidget(QLabel("<span style='color:#c0392b'>Lesefehler: " + "; ".join(vu.errors) + "</span>"))
+        v.addStretch(1)
+        self.tabs.addTab(ov, "Übersicht")
+
+        # drivers
+        dl = QListWidget()
+        self.drivers = vu.drivers()
+        for d in self.drivers:
+            an = analyse(d, self.win.settings)
+            c = an.counts()
+            n = sum(v for k, v in c.items() if k != "INFO")
+            it = QListWidgetItem(f"{d.display_name}  –  {d.card_number or 'ohne Karte'}  –  {n} Verstöße")
+            it.setData(Qt.UserRole, d)
+            if not d.card_number:
+                it.setForeground(QColor("#c0392b"))
+            dl.addItem(it)
+        dl.itemDoubleClicked.connect(lambda it: self.win.open_driver(it.data(Qt.UserRole)))
+        box = QWidget()
+        bl = QVBoxLayout(box)
+        bl.addWidget(QLabel("Doppelklick öffnet die Auswertung des Fahrers aus den Fahrtenschreiberdaten."))
+        bl.addWidget(dl)
+        self.tabs.addTab(box, f"Fahrer ({len(self.drivers)})")
+
+        # card insertions
+        rows = []
+        for day in vu.activities:
+            for iw in day.get("card_iw", []):
+                rows.append([fdt(iw.get("insertion"), tz), fdt(iw.get("withdrawal"), tz),
+                             f"{iw['holder']['surname']}, {iw['holder']['first_names']}",
+                             (iw.get("card") or {}).get("number", ""), "Fahrer" if iw.get("slot") == 0 else "Beifahrer",
+                             iw.get("odometer_insertion"), iw.get("odometer_withdrawal"),
+                             "ja" if iw.get("manual_input") else ""])
+        self.tabs.addTab(table(["Gesteckt", "Gezogen", "Name", "Karte", "Steckplatz", "km ein", "km aus",
+                                "Nachtrag"], rows), f"Kartenvorgänge ({len(rows)})")
+
+        ev = vu.events
+        rows = [[fdt(e["begin"], tz), fdt(e["end"], tz), e["description"], e.get("purpose", ""),
+                 (e.get("card_driver_begin") or {}).get("number", "")] for e in ev["events"]]
+        rows += [[fdt(e["begin"], tz), fdt(e["end"], tz), e["description"] + f" (max {e['max_speed']} km/h, "
+                  f"Ø {e['avg_speed']} km/h)", e.get("purpose", ""), (e.get("card") or {}).get("number", "")]
+                 for e in ev["overspeed"]]
+        rows.sort(key=lambda r: r[0], reverse=True)
+        self.tabs.addTab(table(["Beginn", "Ende", "Ereignis", "Grund der Speicherung", "Fahrerkarte"], rows),
+                         f"Ereignisse ({len(rows)})")
+        rows = [[fdt(e["begin"], tz), fdt(e["end"], tz), e["description"], e.get("purpose", "")]
+                for e in ev["faults"]]
+        self.tabs.addTab(table(["Beginn", "Ende", "Störung", "Grund der Speicherung"], rows),
+                         f"Störungen ({len(rows)})")
+        rows = [[c.get("purpose"), c.get("workshop"), fmt_value(c.get("new_time"), tz),
+                 fmt_value(c.get("next_calibration"), tz), c.get("w"), c.get("k"), c.get("l_mm"),
+                 c.get("tyre_size"), c.get("authorised_speed"), c.get("new_odometer")] for c in cal]
+        rows += [["Zeiteinstellung", a.get("workshop"), fmt_value(a.get("new_time"), tz),
+                  f"alt: {fmt_value(a.get('old_time'), tz)}", "", "", "", "", "", ""]
+                 for a in ev["time_adjustments"]]
+        self.tabs.addTab(table(["Anlass", "Werkstatt", "Datum", "Nächste Prüfung", "w", "k", "l (mm)", "Reifen",
+                                "v max", "km-Stand"], rows), "Kalibrierungen")
+
+        # speed
+        if vu.speed_blocks:
+            box = QWidget()
+            bl = QVBoxLayout(box)
+            combo = QComboBox()
+            days = sorted({b[0].astimezone(tz).date() for b in vu.speed_blocks if b[0]})
+            for dday in days:
+                combo.addItem(dday.strftime("%d.%m.%Y"), dday)
+            chart = SpeedChart()
+
+            def show(idx):
+                dday = combo.itemData(idx)
+                pts = []
+                for t0, speeds in vu.speed_blocks:
+                    if t0 and t0.astimezone(tz).date() == dday:
+                        pts += [(t0 + timedelta(seconds=i), s) for i, s in enumerate(speeds)]
+                pts.sort()
+                chart.set_points(pts, tz)
+            combo.currentIndexChanged.connect(show)
+            bl.addWidget(combo)
+            bl.addWidget(chart, 1)
+            show(len(days) - 1)
+            combo.setCurrentIndex(len(days) - 1)
+            self.tabs.addTab(box, "Geschwindigkeit (24 h)")
+
+        tree = QTreeWidget()
+        tree.setHeaderLabels(["Datenelement", "Wert"])
+        tree.setAlternatingRowColors(True)
+        for label, val in (("Übersicht", o), ("Tätigkeiten", vu.activities), ("Ereignisse und Störungen", ev),
+                           ("Technische Daten", t)):
+            it = QTreeWidgetItem([label, ""])
+            tree.addTopLevelItem(it)
+            fill_tree(it, val, tz)
+        tree.header().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        from .mapview import MapPanel, points_from_vu
+        pts = points_from_vu(vu)
+        self.map_panel = None
+        if pts:
+            self.map_panel = MapPanel(pts, tz)
+            self.map_tab = self.tabs.addTab(self.map_panel, f"Karte ({len(pts)})")
+        self.tabs.addTab(tree, "Alle Daten")
+        self.day_info = {}
+        for day in vu.activities:
+            for s_ in day.get("segments", []):
+                if s_.slot != 0:
+                    continue
+                dday = s_.start.astimezone(tz).date()
+                dr, wk, cat = self.day_info.get(dday, (0, 0, None))
+                if s_.activity == 3:
+                    dr += s_.minutes
+                elif s_.activity == 2:
+                    wk += s_.minutes
+                self.day_info[dday] = (dr, wk, cat)
+
+    def goto_day(self, day, prefer_map: bool = False):
+        if self.map_panel is not None:
+            i = self.map_panel.day.findData(day)
+            if i >= 0:
+                self.map_panel.day.setCurrentIndex(i)
+                self.tabs.setCurrentIndex(self.map_tab)
+
+    def report_html(self) -> str:
+        parts = [html_report(analyse(d, self.win.settings), self.win.tz_name, f"– Fahrzeug {self.vu.vehicle}")
+                 for d in self.drivers]
+        return "<div style='page-break-after:always'></div>".join(parts)
+
+
+# ---------------------------------------------------------------------------
+class DownloadWorker(QObject):
+    progress = Signal(int, int, str)
+    finished = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, reader, mark):
+        super().__init__()
+        self.reader = reader
+        self.mark = mark
+
+    def run(self):
+        from ..card.reader import CardSession, write_log, log_path
+        s = CardSession(self.reader)
+        try:
+            res = s.download(mark_download=self.mark, progress=lambda i, n, l: self.progress.emit(i, n, l))
+            self.finished.emit(res)
+        except Exception as e:
+            s.log.append(f"FEHLER: {e}")
+            from ..card.reader import CardError
+            log.error("Karte auslesen fehlgeschlagen (%s): %s", self.reader, e,
+                      exc_info=not isinstance(e, CardError))
+            self.failed.emit(f"{e}<br><small>Protokoll: {log_path()}</small>")
+        finally:
+            write_log(s.log)
+            s.disconnect()
+
+
+class ReadCardDialog(QDialog):
+    def __init__(self, parent, cfg):
+        super().__init__(parent)
+        self.setWindowTitle("Fahrerkarte auslesen")
+        self.setMinimumWidth(480)
+        self.cfg = cfg
+        self.result_data = None
+        lay = QVBoxLayout(self)
+        form = QFormLayout()
+        self.readers = QComboBox()
+        btn = QPushButton("Aktualisieren")
+        btn.clicked.connect(self.load_readers)
+        row = QHBoxLayout()
+        row.addWidget(self.readers, 1)
+        row.addWidget(btn)
+        form.addRow("Kartenleser", row)
+        self.mark = QCheckBox("Download-Vermerk auf die Karte schreiben (empfohlen)")
+        self.mark.setChecked(cfg.get("mark_download", True))
+        self.mark.setToolTip("Schreibt Datum und Uhrzeit dieses Downloads in die Datei Card_Download der Karte. "
+                             "Kontrolleure sehen so, dass die Karte fristgerecht ausgelesen wurde.")
+        form.addRow("", self.mark)
+        lay.addLayout(form)
+        self.status = QLabel("Fahrerkarte einstecken und „Auslesen“ drücken.")
+        self.status.setWordWrap(True)
+        lay.addWidget(self.status)
+        self.bar = QProgressBar()
+        lay.addWidget(self.bar)
+        self.buttons = QDialogButtonBox()
+        self.go = self.buttons.addButton("Auslesen", QDialogButtonBox.AcceptRole)
+        self.buttons.addButton("Schließen", QDialogButtonBox.RejectRole)
+        self.go.clicked.connect(self.start)
+        self.buttons.rejected.connect(self.reject)
+        lay.addWidget(self.buttons)
+        self.load_readers()
+
+    def load_readers(self):
+        from ..card.reader import list_readers, CardError
+        self.readers.clear()
+        try:
+            rs = list_readers()
+        except CardError as e:
+            self.status.setText(f"<span style='color:#c0392b'>{e}</span><br>Installieren: "
+                                "<code>sudo apt install pcscd pcsc-tools</code>")
+            rs = []
+        for r in rs:
+            self.readers.addItem(r)
+        pref = self.cfg.get("reader")
+        if pref and pref in rs:
+            self.readers.setCurrentText(pref)
+        if not rs:
+            self.go.setEnabled(False)
+        else:
+            self.go.setEnabled(True)
+
+    def start(self):
+        from ..card.reader import reader_states, CardError
+        try:
+            present = reader_states().get(self.readers.currentText())
+        except CardError:
+            present = None
+        if present is False:
+            self.status.setText("<span style='color:#c0392b'><b>Keine Karte gesteckt.</b> Bitte die Fahrerkarte "
+                                "(Chip nach oben/vorne) einstecken und erneut „Auslesen“ drücken.</span>")
+            return
+        self.go.setEnabled(False)
+        self.status.setText("Karte wird ausgelesen … Karte bitte nicht ziehen.")
+        self.thread = QThread(self)
+        self.worker = DownloadWorker(self.readers.currentText() or None, self.mark.isChecked())
+        self.worker.moveToThread(self.thread)
+        self.thread.started.connect(self.worker.run)
+        self.worker.progress.connect(self.on_progress)
+        self.worker.finished.connect(self.on_done)
+        self.worker.failed.connect(self.on_fail)
+        self.worker.finished.connect(self.thread.quit)
+        self.worker.failed.connect(self.thread.quit)
+        self.thread.start()
+
+    def on_progress(self, i, n, label):
+        self.bar.setMaximum(n)
+        self.bar.setValue(i)
+        self.status.setText(f"Lese {label} …")
+
+    def on_done(self, res):
+        self.result_data = res
+        self.accept()
+
+    def on_fail(self, msg):
+        self.status.setText(f"<span style='color:#c0392b'><b>Fehler:</b> {msg}</span>")
+        self.go.setEnabled(True)
+
+
+class CheckCardDialog(QDialog):
+    """Kartenleser testen: zeigt Leser, ATR und die Grunddaten der gesteckten Karte."""
+
+    def __init__(self, parent, reader: str | None, tz):
+        super().__init__(parent)
+        self.setWindowTitle("Kartenleser testen")
+        self.setMinimumWidth(520)
+        self.reader, self.tz = reader, tz
+        lay = QVBoxLayout(self)
+        self.out = QLabel()
+        self.out.setWordWrap(True)
+        self.out.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        lay.addWidget(self.out)
+        bb = QDialogButtonBox()
+        again = bb.addButton("Erneut prüfen", QDialogButtonBox.ActionRole)
+        bb.addButton("Schließen", QDialogButtonBox.RejectRole)
+        again.clicked.connect(self.check)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+        self.check()
+
+    def check(self):
+        from ..card.reader import quick_check, CardError
+        self.out.setText("Prüfe …")
+        QApplication.processEvents()
+        rows = [("Kartenleser", self.reader or "(erster gefundener)")]
+        try:
+            info = quick_check(self.reader)
+            rows.append(("ATR", info.get("atr", "")))
+            if info.get("error"):
+                rows.append(("Ergebnis", f"<span style='color:#c0392b'>{info['error']}</span>"))
+            else:
+                gen = {1: "1. Generation", 2: "2. Generation (Smart-Tacho)"}.get(info["generation"], "?")
+                rows += [("Ergebnis", "<span style='color:#0b7a75'><b>Karte erkannt und lesbar</b></span>"),
+                         ("Kartenart", f"{info.get('card_type', '?')}, {gen}"),
+                         ("Inhaber", f"{info.get('surname', '')}, {info.get('first_names', '')}"),
+                         ("Kartennummer", f"{info.get('card_number', '')} ({info.get('issuing_state', '')})"),
+                         ("Gültig bis", fmt_value(info.get("expiry"), self.tz)),
+                         ("Letzter Download", fmt_value(info.get("last_download"), self.tz))]
+        except CardError as e:
+            rows.append(("Ergebnis", f"<span style='color:#c0392b'>{e}</span>"))
+        except Exception as e:
+            rows.append(("Ergebnis", f"<span style='color:#c0392b'>Fehler: {e}</span>"))
+        self.out.setText("<table cellpadding='3'>" + "".join(
+            f"<tr><td><b>{k}</b></td><td>{v}</td></tr>" for k, v in rows) + "</table>"
+            "<p style='color:gray'>Es wird nur gelesen, nichts auf die Karte geschrieben.</p>")
+
+
+class DayCalendar(QCalendarWidget):
+    """Kalender in der Seitenleiste: gefahrene Tage markiert, Klick springt zum Tag."""
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.view = None
+        self.setGridVisible(False)
+        self.setFirstDayOfWeek(Qt.Monday)
+        self.setVerticalHeaderFormat(QCalendarWidget.ISOWeekNumbers)
+        self.setLocale(QLocale(QLocale.German, QLocale.Germany))
+        self.clicked.connect(self.on_click)
+        self.marked: list = []
+
+    def set_view(self, view):
+        if view is self.view and view is not None:
+            return
+        for d in self.marked:
+            self.setDateTextFormat(d, QTextCharFormat())
+        self.marked = []
+        self.view = view
+        info = getattr(view, "day_info", {}) if view is not None else {}
+        cols = {"MSI": "#7b0000", "VSI": "#c0392b", "SI": "#e67e22", "MI": "#d4ac0d", "ArbZG": "#5d6d7e"}
+        for day, (dr, wk, cat) in info.items():
+            if not dr and not wk:
+                continue
+            f = QTextCharFormat()
+            f.setFontWeight(QFont.Bold)
+            f.setBackground(QColor(cols.get(cat, "#0b7a75") if dr else "#2e86ab"))
+            f.setForeground(QColor("white"))
+            tip = f"Lenken {fmt_minutes(dr)} h, Arbeit {fmt_minutes(wk)} h"
+            if cat:
+                tip += f" · schwerster Verstoß: {cat}"
+            f.setToolTip(tip)
+            qd = QDate(day.year, day.month, day.day)
+            self.setDateTextFormat(qd, f)
+            self.marked.append(qd)
+        if info:
+            days = sorted(d for d, v in info.items() if v[0] or v[1])
+            if days:
+                last = days[-1]
+                self.setSelectedDate(QDate(last.year, last.month, last.day))
+
+    def on_click(self, qd: QDate):
+        if self.view is not None:
+            self.view.goto_day(qd.toPython(), prefer_map=True)
+
+
+class QuickCheckWorker(QObject):
+    done = Signal(object)
+
+    def __init__(self, reader):
+        super().__init__()
+        self.reader = reader
+
+    def run(self):
+        from ..card.reader import quick_check
+        try:
+            self.done.emit(quick_check(self.reader))
+        except Exception as e:
+            self.done.emit({"error": str(e)})
+
+
+class CardBanner(QFrame):
+    """Leiste oben im Fenster, die eine gerade gesteckte Karte anzeigt."""
+
+    def __init__(self, win: "MainWindow"):
+        super().__init__()
+        self.win = win
+        self.setObjectName("banner")
+        h = QHBoxLayout(self)
+        h.setContentsMargins(12, 8, 12, 8)
+        self.text = QLabel()
+        self.text.setWordWrap(True)
+        h.addWidget(self.text, 1)
+        self.read_btn = QPushButton("Jetzt auslesen")
+        self.read_btn.clicked.connect(win.read_card)
+        self.show_btn = QPushButton("Letzten Download öffnen")
+        self.show_btn.clicked.connect(self.open_last)
+        close = QPushButton("Ausblenden")
+        close.clicked.connect(self.hide)
+        for b in (self.read_btn, self.show_btn, close):
+            h.addWidget(b)
+        self.last_file = None
+        self.hide()
+
+    def set_info(self, info: dict, tz):
+        self.last_file = None
+        if info.get("error"):
+            self.setStyleSheet("QFrame#banner{background:#fdecea;border-bottom:2px solid #c0392b}")
+            self.text.setText(f"<b>Karte gesteckt, aber nicht lesbar:</b> {info['error']}")
+            self.read_btn.hide()
+            self.show_btn.hide()
+            self.show()
+            return
+        name = f"{info.get('surname', '')}, {info.get('first_names', '')}".strip(", ")
+        ld = info.get("last_download")
+        if ld:
+            days = (datetime.now(timezone.utc) - ld).days
+            due = f"letzter Download vor {days} Tagen ({fmt_value(ld, tz)[:10]})"
+            overdue = days > 28
+        else:
+            due, overdue = "noch nie ausgelesen", True
+        col = "#c0392b" if overdue else "#0b7a75"
+        self.setStyleSheet(f"QFrame#banner{{background:palette(base);border-bottom:3px solid {col}}}")
+        kind = info.get("card_type", "Karte")
+        gen = {1: "1. Gen.", 2: "Smart-Tacho"}.get(info.get("generation"), "")
+        self.text.setText(f"<b>{kind} erkannt:</b> {name} · {info.get('card_number', '')} "
+                          f"({info.get('issuing_state', '')}, {gen}) · <span style='color:{col}'>"
+                          f"<b>{due}</b>{' – Auslesen fällig!' if overdue else ''}</span>")
+        self.read_btn.setVisible(info.get("card_type") == "Fahrerkarte")
+        for e in archive.scan():
+            if e.kind == "Fahrer" and e.key.replace("_", "") == "".join(
+                    c for c in info.get("card_number", "") if c.isalnum()):
+                self.last_file = str(e.files[0])
+        self.show_btn.setVisible(self.last_file is not None)
+        self.show()
+
+    def open_last(self):
+        if self.last_file:
+            self.win.open_path(self.last_file)
+
+
+class RulesDialog(QDialog):
+    """Regelwerke wählen: Güterverkehr (Standard) oder grenzüberschreitender Personenverkehr."""
+
+    def __init__(self, parent, cfg):
+        super().__init__(parent)
+        self.setWindowTitle("Regelwerke wählen")
+        v = QVBoxLayout(self)
+        v.addWidget(QLabel("<b>Europäische Union – VO (EG) Nr. 561/2006</b>"))
+        self.goods = QRadioButton("Güterverkehr (Standard)")
+        self.intl = QCheckBox("grenzüberschreitender Güterverkehr: zwei reduzierte Wochenruhezeiten "
+                              "hintereinander erlaubt (Art. 8 Abs. 6)")
+        self.pax = QRadioButton("grenzüberschreitender Personen-Gelegenheitsverkehr: Wochenruhe erst nach "
+                                "12×24 Stunden (Art. 8 Abs. 6a)")
+        self.goods.setChecked(cfg.get("transport", "goods") != "passenger_int")
+        self.pax.setChecked(cfg.get("transport", "goods") == "passenger_int")
+        self.intl.setChecked(cfg.get("international", False))
+        self.goods.toggled.connect(self.intl.setEnabled)
+        self.intl.setEnabled(self.goods.isChecked())
+        v.addWidget(self.goods)
+        ind = QHBoxLayout()
+        ind.addSpacing(24)
+        ind.addWidget(self.intl)
+        v.addLayout(ind)
+        v.addWidget(self.pax)
+        v.addSpacing(8)
+        v.addWidget(QLabel("<b>Deutschland</b>"))
+        self.arbzg = QCheckBox("Arbeitszeitgesetz (ArbZG §§ 3, 4, 21a) – für angestellte Fahrer")
+        self.arbzg.setChecked(cfg.get("check_arbzg", True))
+        v.addWidget(self.arbzg)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        v.addWidget(bb)
+
+    def values(self) -> dict:
+        return {"transport": "passenger_int" if self.pax.isChecked() else "goods",
+                "international": self.intl.isChecked(), "check_arbzg": self.arbzg.isChecked()}
+
+
+class SettingsDialog(QDialog):
+    def __init__(self, parent, cfg: dict):
+        super().__init__(parent)
+        self.setWindowTitle("Einstellungen")
+        self.cfg = dict(cfg)
+        f = QFormLayout(self)
+        self.tz = QComboBox()
+        for z in ("Europe/Berlin", "Europe/Vienna", "Europe/Zurich", "Europe/Warsaw", "Europe/London", "UTC"):
+            self.tz.addItem(z)
+        self.tz.setCurrentText(cfg.get("tz", "Europe/Berlin"))
+        f.addRow("Zeitzone der Anzeige", self.tz)
+        self.unknown = QCheckBox("Zeiten ohne Daten (Karte nicht gesteckt) als Ruhezeit werten")
+        self.unknown.setChecked(cfg.get("unknown_as_rest", True))
+        f.addRow(self.unknown)
+        self.avail = QCheckBox("Bereitschaft als Lenkzeitunterbrechung werten (nicht VO 561/2006-konform)")
+        self.avail.setChecked(cfg.get("availability_as_break", False))
+        f.addRow(self.avail)
+        self.arbzg = QCheckBox("Arbeitszeitgesetz (ArbZG) prüfen – für angestellte Fahrer")
+        self.arbzg.setChecked(cfg.get("check_arbzg", True))
+        f.addRow(self.arbzg)
+        self.intl = QCheckBox("Grenzüberschreitender Güterverkehr: zwei reduzierte Wochenruhezeiten hintereinander "
+                              "erlaubt (Art. 8 Abs. 6)")
+        self.intl.setChecked(cfg.get("international", False))
+        f.addRow(self.intl)
+        self.auto = QCheckBox("Fahrerkarte beim Stecken sofort auslesen (sonst nur erkennen und anzeigen)")
+        self.auto.setChecked(cfg.get("auto_read", False))
+        f.addRow(self.auto)
+        self.archive = QLineEdit(str(archive.base_dir()))
+        f.addRow("Archivordner", self.archive)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        f.addRow(bb)
+
+    def values(self) -> dict:
+        c = self.cfg
+        c.update(tz=self.tz.currentText(), unknown_as_rest=self.unknown.isChecked(),
+                 availability_as_break=self.avail.isChecked(), check_arbzg=self.arbzg.isChecked(),
+                 international=self.intl.isChecked(), archive=self.archive.text(),
+                 auto_read=self.auto.isChecked())
+        return c
+
+
+# ---------------------------------------------------------------------------
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.cfg = archive.load_config()
+        if self.cfg.get("archive"):
+            import os
+            os.environ["TUXOTACHO_ARCHIVE"] = self.cfg["archive"]
+        self.setWindowTitle(f"TuxoTacho {__version__} (Beta) – Fahrerkarten und Fahrtenschreiber")
+        self.resize(1320, 840)
+
+        tb = QToolBar("Aktionen")
+        tb.setMovable(False)
+        tb.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.addToolBar(tb)
+        st = self.style()
+        a = QAction(st.standardIcon(QStyle.SP_DriveHDIcon), "Fahrerkarte auslesen", self)
+        a.setShortcut("Ctrl+K")
+        a.triggered.connect(self.read_card)
+        tb.addAction(a)
+        a = QAction(st.standardIcon(QStyle.SP_DialogOpenButton), "Datei öffnen", self)
+        a.setShortcut("Ctrl+O")
+        a.triggered.connect(self.open_dialog)
+        tb.addAction(a)
+        a = QAction(st.standardIcon(QStyle.SP_DirIcon), "Archiv", self)
+        a.setToolTip("Archiv der ausgelesenen Karten und Fahrtenschreiber ein-/ausblenden")
+        a.triggered.connect(lambda: self.act_archive.toggle())
+        tb.addAction(a)
+        a = QAction(st.standardIcon(QStyle.SP_FileDialogDetailedView), "Bericht als PDF", self)
+        a.setShortcut("Ctrl+P")
+        a.triggered.connect(self.export_pdf)
+        tb.addAction(a)
+        a = QAction(st.standardIcon(QStyle.SP_FileIcon), "Bericht als HTML", self)
+        a.triggered.connect(self.export_html)
+        tb.addAction(a)
+        a = QAction(st.standardIcon(QStyle.SP_DialogApplyButton), "Kartenleser testen", self)
+        a.triggered.connect(self.check_reader)
+        tb.addAction(a)
+        tb.addSeparator()
+        a = QAction(st.standardIcon(QStyle.SP_FileDialogContentsView), "Einstellungen", self)
+        a.triggered.connect(self.edit_settings)
+        tb.addAction(a)
+        a = QAction(st.standardIcon(QStyle.SP_MessageBoxInformation), "Info", self)
+        a.triggered.connect(self.about)
+        tb.addAction(a)
+
+        self._build_menus()
+        self.reader_label = QLabel()
+        self.reader_label.setMinimumWidth(300)
+        self.statusBar().addPermanentWidget(self.reader_label)
+        self._reader_state = None
+        self.tray = None
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray = QSystemTrayIcon(QApplication.windowIcon() if QApplication.instance() else QIcon(), self)
+            self.tray.setToolTip("TuxoTacho")
+            self.tray.activated.connect(lambda *_: self.raise_window())
+            self.tray.show()
+        self.reader_timer = QTimer(self)
+        self.reader_timer.timeout.connect(self.poll_reader)
+        self.reader_timer.start(1500)
+
+        self.archive_tree = QTreeWidget()
+        self.archive_tree.setHeaderLabels(["Archiv", "Fällig"])
+        self.archive_tree.itemDoubleClicked.connect(self.open_archive_item)
+        self.docs = QTabWidget()
+        self.docs.setTabsClosable(True)
+        self.docs.tabCloseRequested.connect(self.docs.removeTab)
+        self.docs.currentChanged.connect(lambda *_: self.update_side_info())
+        self.welcome = QTextBrowser()
+        self.welcome.setOpenExternalLinks(True)
+        self.welcome.setHtml(WELCOME)
+        self.docs.addTab(self.welcome, "Start")
+        split = QSplitter()
+        self.side_info = QScrollArea()
+        self.side_info.setWidgetResizable(True)
+        self.side_info.setFrameShape(QFrame.NoFrame)
+        side = QSplitter(Qt.Vertical)
+        self.calendar = DayCalendar(self)
+        side.addWidget(self.archive_tree)
+        side.addWidget(self.side_info)
+        side.addWidget(self.calendar)
+        side.setSizes([200, 480, 260])
+        self.archive_tree.setVisible(bool(self.cfg.get("show_archive", False)))
+        split.addWidget(side)
+        split.addWidget(self.docs)
+        split.setStretchFactor(1, 1)
+        split.setSizes([300, 1000])
+        self.banner = CardBanner(self)
+        central = QWidget()
+        cl = QVBoxLayout(central)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(0)
+        cl.addWidget(self.banner)
+        cl.addWidget(split, 1)
+        self.setCentralWidget(central)
+        self.setAcceptDrops(True)
+        self.statusBar().showMessage(f"Archiv: {archive.base_dir()}")
+        self.refresh_archive()
+        self.update_side_info()
+        QTimer.singleShot(1500, self.check_archive_expiry)
+        self.show_rules_status()
+        QTimer.singleShot(0, self.poll_reader)
+
+    def update_side_info(self):
+        if not hasattr(self, "side_info"):
+            return
+        w = self.docs.currentWidget()
+        self.calendar.set_view(w if isinstance(w, (DriverView, VuView)) else None)
+        if isinstance(w, (DriverView, VuView)) and getattr(w, "info_pairs", None):
+            title, sub = w.info_title
+            self.side_info.setWidget(info_panel(title, sub, w.info_pairs))
+        else:
+            hint = QLabel("Hier erscheinen die Karten- bzw. Fahrzeugdaten der geöffneten Auswertung.")
+            hint.setWordWrap(True)
+            hint.setStyleSheet("color: palette(placeholder-text); padding: 8px;")
+            self.side_info.setWidget(hint)
+
+    # menus / card reader
+    def _build_menus(self):
+        mb = self.menuBar()
+        m = mb.addMenu("&Datei")
+        m.addAction("Datei öffnen …", self.open_dialog, "Ctrl+O")
+        m.addAction("Bericht als PDF …", self.export_pdf, "Ctrl+P")
+        m.addAction("Bericht als HTML …", self.export_html)
+        m.addSeparator()
+        m.addAction("Archivordner öffnen", self.open_archive_folder)
+        m.addSeparator()
+        m.addAction("Beenden", self.close, "Ctrl+Q")
+        m = mb.addMenu("&Ansicht")
+        self.act_archive = m.addAction("Archiv in der Seitenleiste")
+        self.act_archive.setCheckable(True)
+        self.act_archive.setChecked(bool(self.cfg.get("show_archive", False)))
+        self.act_archive.toggled.connect(self.toggle_archive)
+        self.reader_menu = mb.addMenu("&Kartenleser")
+        self.reader_menu.aboutToShow.connect(self._fill_reader_menu)
+        m = mb.addMenu("&Extras")
+        m.addAction("Regelwerke wählen …", self.edit_rules)
+        m.addAction("Einstellungen …", self.edit_settings)
+        m = mb.addMenu("&Hilfe")
+        m.addAction("Fehlerprotokoll öffnen", self.open_error_log)
+        m.addAction("Kartenleser-Protokoll öffnen", self.open_reader_log)
+        m.addAction("Protokollordner öffnen", self.open_log_folder)
+        m.addSeparator()
+        m.addAction("Über TuxoTacho", self.about)
+
+    def _fill_reader_menu(self):
+        from ..card.reader import reader_states, CardError
+        m = self.reader_menu
+        m.clear()
+        m.addAction("Fahrerkarte auslesen …", self.read_card).setShortcut("Ctrl+K")
+        m.addAction("Kartenleser testen / Karte prüfen …", self.check_reader).setShortcut("Ctrl+T")
+        m.addSeparator()
+        try:
+            states = reader_states()
+            msg = None if states else "Kein Kartenleser gefunden"
+        except CardError as e:
+            states, msg = {}, str(e)
+        if msg:
+            m.addAction(msg).setEnabled(False)
+        pref = self.cfg.get("reader")
+        sub = m.addMenu("Standard-Kartenleser") if states else None
+        for name, present in states.items():
+            a = sub.addAction(f"{name}  {'(Karte gesteckt)' if present else ''}")
+            a.setCheckable(True)
+            a.setChecked(name == pref or (pref not in states and name == next(iter(states))))
+            a.triggered.connect(lambda checked=False, n=name: self.set_reader(n))
+        m.addSeparator()
+        m.addAction("Liste aktualisieren", self.poll_reader)
+        m.addAction("Hilfe zur Einrichtung", self.reader_help)
+
+    def set_reader(self, name: str):
+        self.cfg["reader"] = name
+        archive.save_config(self.cfg)
+        self.poll_reader()
+
+    def current_reader(self) -> str | None:
+        from ..card.reader import reader_states, CardError
+        try:
+            states = reader_states()
+        except CardError:
+            return None
+        pref = self.cfg.get("reader")
+        if pref in states:
+            return pref
+        return next(iter(states), None)
+
+    def poll_reader(self):
+        from ..card.reader import reader_states, CardError
+        try:
+            states = reader_states()
+            pref = self.cfg.get("reader")
+            name = pref if pref in states else next(iter(states), None)
+            if name is None:
+                txt, col, state = "Kein Kartenleser", "#c0392b", ("none",)
+            elif states[name]:
+                txt, col, state = f"● {name}: Karte gesteckt", "#0b7a75", (name, True)
+            else:
+                txt, col, state = f"○ {name}: keine Karte", "#7f8c8d", (name, False)
+        except CardError:
+            txt, col, state = "PC/SC-Dienst nicht erreichbar", "#c0392b", ("pcsc",)
+        except Exception as e:
+            txt, col, state = f"Kartenleser: {e}", "#c0392b", ("err",)
+        self.reader_label.setText(f"<span style='color:{col}'>{txt}</span>")
+        prev = self._reader_state
+        self._reader_state = state
+        inserted = len(state) == 2 and state[1] and (prev is None or len(prev) != 2 or not prev[1]
+                                                     or prev[0] != state[0])
+        removed = not (len(state) == 2 and state[1]) and prev is not None and len(prev) == 2 and prev[1]
+        if removed:
+            self.banner.hide()
+        if inserted and not getattr(self, "_reading", False):
+            self.on_card_inserted(state[0])
+
+    def on_card_inserted(self, reader: str):
+        if self.cfg.get("auto_read", False):
+            self.raise_window()
+            QTimer.singleShot(300, self.read_card)
+            return
+        self.statusBar().showMessage("Karte gesteckt, wird erkannt …", 4000)
+        self._qc_thread = QThread(self)
+        self._qc_worker = QuickCheckWorker(reader)
+        self._qc_worker.moveToThread(self._qc_thread)
+        self._qc_thread.started.connect(self._qc_worker.run)
+        self._qc_worker.done.connect(self.on_card_identified)
+        self._qc_worker.done.connect(self._qc_thread.quit)
+        self._qc_thread.start()
+
+    def on_card_identified(self, info: dict):
+        self.banner.set_info(info, self.tz)
+        if not info.get("error"):
+            QTimer.singleShot(500, lambda: self.check_expiry(
+                info.get("card_number", ""), f"{info.get('surname', '')}, {info.get('first_names', '')}",
+                info.get("expiry")))
+        self.raise_window()
+        if self.tray is not None and not info.get("error"):
+            self.tray.showMessage("TuxoTacho", f"Karte erkannt: {info.get('surname', '')}, "
+                                  f"{info.get('first_names', '')}", QSystemTrayIcon.Information, 5000)
+
+    # driver card expiry
+    def check_archive_expiry(self):
+        try:
+            entries = [e for e in archive.scan() if e.kind == "Fahrer" and e.expiry]
+            for e in entries:
+                # a newer card of the same driver has been read: no reminder for the old one
+                if any(o.label == e.label and o.expiry > e.expiry for o in entries):
+                    continue
+                self.check_expiry(e.key, e.label, e.expiry)
+        except Exception as ex:
+            log.exception("Ablaufprüfung nicht möglich")
+            self.statusBar().showMessage(f"Ablaufprüfung nicht möglich: {ex}", 8000)
+
+    def check_expiry(self, card_number: str, name: str, expiry):
+        """Monthly reminder starting ~6 months before the driver card expires."""
+        if not isinstance(expiry, datetime) or not archive.expiry_reminder_due(self.cfg, card_number, expiry):
+            return
+        now = datetime.now(timezone.utc)
+        days = (expiry - now).days
+        when = fdt(expiry, self.tz, "%d.%m.%Y")
+        if days < 0:
+            text = f"Die Fahrerkarte von {name} ({card_number}) ist seit {when} abgelaufen!"
+        else:
+            text = (f"Die Fahrerkarte von {name} ({card_number}) läuft am {when} ab – noch {days} Tage.\n\n"
+                    "Die neue Karte muss spätestens 15 Werktage vor Ablauf bei der zuständigen Behörde "
+                    "beantragt werden (Art. 28 Abs. 1 VO (EU) 165/2014). Fahren ohne gültige Karte ist "
+                    "nicht erlaubt.")
+        text += "\n\nDiese Erinnerung erscheint jeden Monat erneut, bis die neue Karte ausgelesen wurde."
+        archive.mark_expiry_reminded(self.cfg, card_number, now)
+        if self.tray is not None:
+            self.tray.showMessage("Fahrerkarte läuft ab", text.split("\n")[0], QSystemTrayIcon.Warning, 10000)
+        QMessageBox.warning(self, "Fahrerkarte läuft ab", text)
+
+    def raise_window(self):
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def check_reader(self):
+        CheckCardDialog(self, self.current_reader(), self.tz).exec()
+        self.poll_reader()
+
+    def reader_help(self):
+        QMessageBox.information(self, "Kartenleser einrichten", (
+            "TuxoTacho spricht jeden CCID-Kartenleser über PC/SC an (z. B. Identiv/SCM uTrust 2700 R, "
+            "Reiner SCT, Omnikey).\n\n"
+            "1. Pakete installieren:\n   sudo apt install pcscd libccid pcsc-tools python3-pyscard\n"
+            "2. Dienst starten:\n   sudo systemctl enable --now pcscd.socket\n"
+            "3. Testen: pcsc_scan  (Karte stecken, die ATR muss erscheinen)\n\n"
+            "Wichtig: Der Leser darf nicht gleichzeitig an eine virtuelle Maschine (KVM/virt-manager, "
+            "GloboFleet unter Windows) durchgereicht sein, sonst sieht Linux ihn nicht."))
+
+    def _open_local(self, p: Path):
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtCore import QUrl
+        if not p.exists():
+            QMessageBox.information(self, "Protokoll", f"Noch kein Protokoll vorhanden:\n{p}")
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(p)))
+
+    def open_error_log(self):
+        self._open_local(log_file())
+
+    def open_reader_log(self):
+        from ..card.reader import log_path
+        self._open_local(log_path())
+
+    def open_log_folder(self):
+        self._open_local(log_file().parent)
+
+    def open_archive_folder(self):
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtCore import QUrl
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(archive.base_dir())))
+
+    # properties
+    @property
+    def tz_name(self) -> str:
+        return self.cfg.get("tz", "Europe/Berlin")
+
+    @property
+    def tz(self):
+        return tzinfo(self.tz_name)
+
+    @property
+    def settings(self) -> Settings:
+        return make_settings(self.cfg)
+
+    # archive
+    def refresh_archive(self):
+        self.archive_tree.clear()
+        try:
+            entries = archive.scan()
+        except Exception as e:
+            log.exception("Archiv nicht lesbar")
+            self.statusBar().showMessage(f"Archiv nicht lesbar: {e}")
+            return
+        roots = {}
+        for kind, label in (("Fahrer", "Fahrer (Karte alle 28 Tage)"), ("Fahrzeug", "Fahrzeuge (alle 90 Tage)")):
+            r = QTreeWidgetItem([label, ""])
+            f = r.font(0)
+            f.setBold(True)
+            r.setFont(0, f)
+            self.archive_tree.addTopLevelItem(r)
+            roots[kind] = r
+        for e in entries:
+            due = fdt(e.due, self.tz, "%d.%m.%Y") if e.due else "-"
+            it = QTreeWidgetItem([e.label, due])
+            it.setToolTip(0, f"{len(e.files)} Downloads, letzter: {fdt(e.latest, self.tz)}")
+            it.setData(0, Qt.UserRole, str(e.files[0]))
+            if e.overdue:
+                it.setForeground(1, QColor("#c0392b"))
+            roots[e.kind].addChild(it)
+            for fpath in e.files:
+                ch = QTreeWidgetItem([fpath.name, ""])
+                ch.setData(0, Qt.UserRole, str(fpath))
+                it.addChild(ch)
+        for r in roots.values():
+            r.setExpanded(True)
+        self.archive_tree.resizeColumnToContents(0)
+
+    def toggle_archive(self, on):
+        self.archive_tree.setVisible(on)
+        self.cfg["show_archive"] = bool(on)
+        archive.save_config(self.cfg)
+
+    def open_archive_item(self, item, col):
+        p = item.data(0, Qt.UserRole)
+        if p:
+            self.open_path(p)
+
+    # opening
+    def open_dialog(self):
+        paths, _ = QFileDialog.getOpenFileNames(self, "Datei öffnen", str(Path.home()),
+                                                "Tachograph-Dateien (*.ddd *.DDD *.esm *.ESM *.tgd *.TGD *.c1b *.C1B "
+                                                "*.v1b *.V1B *.dtg *.DTG);;Alle Dateien (*)")
+        for p in paths:
+            self.open_path(p, ask_archive=True)
+
+    def open_path(self, path: str, ask_archive: bool = False):
+        try:
+            raw = Path(path).read_bytes()
+            parsed = load_bytes(raw)
+            from ..parsers import download_time_from_name
+            parsed.download_time = download_time_from_name(str(path))
+        except (OSError, ParseError) as e:
+            log.warning("Datei nicht lesbar: %s – %s", path, e)
+            QMessageBox.warning(self, "Datei nicht lesbar", f"{path}\n\n{e}")
+            return
+        if ask_archive and not str(path).startswith(str(archive.base_dir())):
+            if QMessageBox.question(self, "Archivieren?", "Datei zusätzlich ins Archiv kopieren?") == QMessageBox.Yes:
+                archive.store(raw, parsed, parsed.download_time)
+                self.refresh_archive()
+        self.open_parsed(parsed, Path(path).name)
+
+    def open_parsed(self, parsed, label=""):
+        try:
+            if isinstance(parsed, CardFile):
+                d = parsed.to_driver()
+                view = DriverView(d, self, parsed)
+                title = d.display_name
+                c = parsed.identification.get("card", {})
+                QTimer.singleShot(300, lambda: self.check_expiry(c.get("card_number", ""), title,
+                                                                 c.get("expiry_date")))
+            else:
+                view = VuView(parsed, self)
+                title = f"FS {parsed.vehicle}"
+        except Exception:
+            log.exception("Fehler bei der Auswertung von %s", label)
+            QMessageBox.critical(self, "Fehler bei der Auswertung", traceback.format_exc())
+            return
+        idx = self.docs.addTab(view, title)
+        self.docs.setTabToolTip(idx, label)
+        self.docs.setCurrentIndex(idx)
+
+    def open_driver(self, d: DriverData):
+        view = DriverView(d, self)
+        idx = self.docs.addTab(view, d.display_name)
+        self.docs.setCurrentIndex(idx)
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        for u in e.mimeData().urls():
+            self.open_path(u.toLocalFile(), ask_archive=True)
+
+    # card
+    def read_card(self):
+        if getattr(self, "_reading", False):
+            return
+        self._reading = True
+        try:
+            self._read_card()
+        finally:
+            self._reading = False
+
+    def _read_card(self):
+        t = getattr(self, "_qc_thread", None)
+        if t is not None and t.isRunning():
+            t.wait(5000)
+        dlg = ReadCardDialog(self, self.cfg)
+        if dlg.exec() != QDialog.Accepted or dlg.result_data is None:
+            return
+        res = dlg.result_data
+        self.cfg["mark_download"] = dlg.mark.isChecked()
+        archive.save_config(self.cfg)
+        try:
+            parsed = load_bytes(res.data)
+        except ParseError as e:
+            log.error("Gelesene Kartendaten nicht auswertbar: %s", e)
+            QMessageBox.critical(self, "Fehler", f"Die gelesenen Daten sind nicht auswertbar: {e}")
+            return
+        parsed.download_time = res.timestamp
+        path = archive.store(res.data, parsed, res.timestamp)
+        log.info("Karte ausgelesen und gespeichert: %s%s", path,
+                 (" – Hinweise: " + "; ".join(res.warnings)) if res.warnings else "")
+        self.refresh_archive()
+        self.banner.hide()
+        self.statusBar().showMessage(f"Im Archiv gespeichert: {path}", 15000)
+        msg = [f"Karte ausgelesen und gespeichert:\n{path}"]
+        if res.download_marked:
+            for k, v in res.download_marked.items():
+                msg.append(f"Download-Vermerk {k}: {'auf Karte geschrieben' if v is True else 'FEHLER – ' + str(v)}")
+        else:
+            msg.append("Download-Vermerk wurde nicht geschrieben.")
+        if res.warnings:
+            msg.append("Hinweise: " + "; ".join(res.warnings[:5]))
+        QMessageBox.information(self, "Fahrerkarte ausgelesen", "\n\n".join(msg))
+        self.open_parsed(parsed, str(path))
+
+    # reports
+    def current_view(self):
+        w = self.docs.currentWidget()
+        return w if isinstance(w, (DriverView, VuView)) else None
+
+    def export_html(self):
+        v = self.current_view()
+        if not v:
+            QMessageBox.information(self, "Bericht", "Bitte zuerst eine Auswertung öffnen.")
+            return
+        p, _ = QFileDialog.getSaveFileName(self, "Bericht speichern", str(Path.home() / "Auswertung.html"),
+                                           "HTML (*.html)")
+        if p:
+            Path(p).write_text(v.report_html(), encoding="utf-8")
+
+    def export_pdf(self):
+        v = self.current_view()
+        if not v:
+            QMessageBox.information(self, "Bericht", "Bitte zuerst eine Auswertung öffnen.")
+            return
+        p, _ = QFileDialog.getSaveFileName(self, "Bericht als PDF", str(Path.home() / "Auswertung.pdf"), "PDF (*.pdf)")
+        if not p:
+            return
+        write_pdf(v.report_html(), p)
+        self.statusBar().showMessage(f"PDF gespeichert: {p}", 8000)
+
+    def edit_rules(self):
+        dlg = RulesDialog(self, self.cfg)
+        if dlg.exec() == QDialog.Accepted:
+            self.cfg.update(dlg.values())
+            archive.save_config(self.cfg)
+            self.apply_settings()
+
+    def apply_settings(self):
+        for i in range(self.docs.count()):
+            w = self.docs.widget(i)
+            if isinstance(w, (DriverView, VuView)):
+                w.refresh()
+        self.update_side_info()
+        self.show_rules_status()
+
+    def show_rules_status(self):
+        t = {"goods": "Güterverkehr", "passenger_int": "Personenverkehr (12-Tage-Regel)"}
+        txt = "Regelwerk: VO 561/2006 – " + t.get(self.cfg.get("transport", "goods"), "Güterverkehr")
+        if self.cfg.get("check_arbzg", True):
+            txt += " + ArbZG"
+        if not hasattr(self, "rules_label"):
+            self.rules_label = QLabel()
+            self.statusBar().addPermanentWidget(self.rules_label)
+        self.rules_label.setText(txt)
+
+    def edit_settings(self):
+        dlg = SettingsDialog(self, self.cfg)
+        if dlg.exec() == QDialog.Accepted:
+            self.cfg = dlg.values()
+            archive.save_config(self.cfg)
+            import os
+            os.environ["TUXOTACHO_ARCHIVE"] = self.cfg.get("archive", "")
+            self.refresh_archive()
+            for i in range(self.docs.count()):
+                w = self.docs.widget(i)
+                if isinstance(w, (DriverView, VuView)):
+                    w.refresh()
+            self.update_side_info()
+
+    def about(self):
+        QMessageBox.about(self, "TuxoTacho", f"<h3>TuxoTacho {__version__} (Beta)</h3>"
+                          "<p>Fahrerkarten und Fahrtenschreiber (VDO, Stoneridge und alle anderen EU-Geräte) "
+                          "auslesen und nach VO (EG) 561/2006 und ArbZG auswerten.</p>"
+                          "<p><b>© 2026 Christian Rumpf</b></p>"
+                          "<p>Freie Software unter der GNU General Public License, Version 3 oder neuer. "
+                          "Ohne jede Gewährleistung. Die Auswertung ist eine Hilfe und ersetzt keine "
+                          "rechtliche Prüfung.</p>"
+                          "<p>Kartendaten der Karte-Ansicht: © OpenStreetMap-Mitwirkende (ODbL).</p>")
+
+
+def write_pdf(html: str, path: str):
+    from PySide6.QtPrintSupport import QPrinter
+    from PySide6.QtCore import QMarginsF
+    printer = QPrinter(QPrinter.HighResolution)
+    printer.setOutputFormat(QPrinter.PdfFormat)
+    printer.setOutputFileName(path)
+    printer.setPageLayout(QPageLayout(QPageSize(QPageSize.A4), QPageLayout.Landscape, QMarginsF(10, 10, 10, 10),
+                                      QPageLayout.Millimeter))
+    doc = QTextDocument()
+    doc.setHtml(html)
+    doc.print_(printer)
+
+
+WELCOME = """
+<h2 style='color:#0b7a75'>Willkommen bei TuxoTacho</h2>
+<p>Fahrerkarten und Massenspeicher von Fahrtenschreibern auslesen, archivieren und auswerten – unter Linux.</p>
+<ul>
+<li><b>Fahrerkarte auslesen</b> (Strg+K): Kartenleser anschließen, Karte stecken. Die Daten werden mit Signaturen
+als .DDD gespeichert und – wenn gewünscht – der Download-Vermerk auf die Karte geschrieben.</li>
+<li><b>Datei öffnen</b> (Strg+O) oder Datei ins Fenster ziehen: .DDD/.ESM/.TGD/.C1B/.V1B von Fahrerkarte oder
+Fahrtenschreiber (VDO DTCO, Stoneridge SE5000, Actia, Intellic … alle Generationen inkl. Smart-Tacho 2).</li>
+<li><b>Auswertung</b> nach VO (EG) 561/2006 (Lenkzeiten, Pausen, Ruhezeiten, 6×24-h-Regel, Ausgleich),
+Einstufung nach Anhang III RL 2006/22/EG, sowie Arbeitszeitgesetz (§§ 3, 4, 21a).</li>
+<li><b>Archiv</b> links mit Fälligkeit: Fahrerkarten alle 28 Tage, Fahrzeuge alle 90 Tage.</li>
+</ul>
+<p style='color:gray'>Für den Kartenleser wird der PC/SC-Dienst benötigt: <code>sudo apt install pcscd</code></p>
+"""
+
+
+def apply_theme(app: QApplication):
+    app.setStyle("Fusion")
+    pal = app.palette()
+    dark = pal.color(QPalette.Window).lightness() < 128
+    if not dark:
+        pal.setColor(QPalette.Window, QColor("#f4f6f7"))
+        pal.setColor(QPalette.Base, QColor("#ffffff"))
+        pal.setColor(QPalette.AlternateBase, QColor("#eef3f3"))
+    pal.setColor(QPalette.Highlight, QColor(ACCENT))
+    pal.setColor(QPalette.HighlightedText, QColor("white"))
+    app.setPalette(pal)
+    app.setStyleSheet(f"""
+        QToolBar {{ background: {ACCENT}; spacing: 6px; padding: 4px; border: none; }}
+        QToolBar QToolButton {{ color: white; padding: 5px 9px; border-radius: 5px; }}
+        QToolBar QToolButton:hover {{ background: rgba(255,255,255,0.18); }}
+        QFrame#card {{ border: 1px solid palette(mid); border-radius: 8px; padding: 6px; }}
+        QTabBar::tab:selected {{ color: {ACCENT}; font-weight: 600; }}
+        QHeaderView::section {{ padding: 4px; font-weight: 600; }}
+    """)
+
+
+def run(argv=None) -> int:
+    migrated = archive.migrate_from_tacholinux()
+    setup_errorlog()
+    app = QApplication(argv or sys.argv)
+    app.setApplicationName("TuxoTacho")
+    app.setDesktopFileName("tuxotacho")
+    app.setWindowIcon(QIcon(str(Path(__file__).resolve().parent.parent / "resources" / "tuxotacho.svg")))
+    apply_theme(app)
+    files = [str(Path(a).resolve()) for a in (argv or sys.argv)[1:] if Path(a).is_file()]
+    # single instance: hand files to a running TuxoTacho and quit
+    from PySide6.QtNetwork import QLocalServer, QLocalSocket
+    import getpass
+    key = f"tuxotacho-{getpass.getuser()}"
+    sock = QLocalSocket()
+    sock.connectToServer(key)
+    if sock.waitForConnected(300):
+        sock.write(("\n".join(files) or "\x00").encode())
+        sock.waitForBytesWritten(1000)
+        sock.disconnectFromServer()
+        print("TuxoTacho läuft bereits – vorhandenes Fenster wird verwendet.")
+        return 0
+    QLocalServer.removeServer(key)
+    server = QLocalServer()
+    server.listen(key)
+    w = MainWindow()
+    w.show()
+    base_hook = sys.excepthook
+
+    def gui_hook(etype, value, tb):
+        base_hook(etype, value, tb)          # writes fehler.log
+        if issubclass(etype, KeyboardInterrupt):
+            return
+        QMessageBox.critical(w, "Unerwarteter Fehler",
+                             f"{etype.__name__}: {value}\n\nDetails stehen im Fehlerprotokoll:\n{log_file()}")
+    sys.excepthook = gui_hook
+    if migrated:
+        w.statusBar().showMessage("Aus TachoLinux übernommen: " + "; ".join(migrated), 20000)
+
+    def incoming():
+        c = server.nextPendingConnection()
+        if c is None:
+            return
+
+        def read():
+            data = bytes(c.readAll()).decode(errors="ignore")
+            w.raise_window()
+            for f in data.split("\n"):
+                if f and f != "\x00" and Path(f).is_file():
+                    w.open_path(f)
+        c.readyRead.connect(read)
+    server.newConnection.connect(incoming)
+    w._instance_server = server
+    for a in files:
+        w.open_path(a)
+    return app.exec()
