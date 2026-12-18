@@ -3,12 +3,14 @@
 """Common data model shared by parsers, analysis and GUI."""
 from __future__ import annotations
 
+from .i18n import _
+
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 REST, AVAILABLE, WORK, DRIVE, UNKNOWN = 0, 1, 2, 3, 4
-ACTIVITY_LABELS = {REST: "Ruhe/Pause", AVAILABLE: "Bereitschaft", WORK: "Arbeit",
-                   DRIVE: "Lenken", UNKNOWN: "Unbekannt"}
+ACTIVITY_LABELS = {REST: _("Ruhe/Pause"), AVAILABLE: _("Bereitschaft"), WORK: _("Arbeit"),
+                   DRIVE: _("Lenken"), UNKNOWN: _("Unbekannt")}
 ACTIVITY_SHORT = {REST: "R", AVAILABLE: "B", WORK: "A", DRIVE: "L", UNKNOWN: "?"}
 
 
@@ -64,7 +66,7 @@ class DriverData:
     @property
     def display_name(self) -> str:
         n = f"{self.surname}, {self.first_names}".strip(", ")
-        return n or self.card_number or "Unbekannt"
+        return n or self.card_number or _("Unbekannt")
 
     def segments(self) -> list[Segment]:
         segs = [s for d in sorted(self.days, key=lambda d: d.date) for s in d.segments]
@@ -110,7 +112,7 @@ def td_minutes(td: timedelta) -> int:
     return int(td.total_seconds() // 60)
 
 
-WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+WEEKDAYS = [_("Mo"), _("Di"), _("Mi"), _("Do"), _("Fr"), _("Sa"), _("So")]
 
 
 def day_label(d, year_digits: int = 4) -> str:

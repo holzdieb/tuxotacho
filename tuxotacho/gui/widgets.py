@@ -3,6 +3,8 @@
 """Custom widgets: activity timeline and speed chart."""
 from __future__ import annotations
 
+from ..i18n import _
+
 from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import Qt, QRectF, QPointF, QSize
@@ -143,11 +145,11 @@ class TimelineWidget(QWidget):
             if s.start <= t < s.end:
                 lines.append(f"<b>{ACTIVITY_LABELS[s.activity]}</b> {s.start.astimezone(self.tz):%d.%m. %H:%M} – "
                              f"{s.end.astimezone(self.tz):%d.%m. %H:%M} ({fmt_minutes(s.minutes)} h)"
-                             + (" · nachgetragen" if s.manual else "")
-                             + (" · Mehrfahrerbetrieb" if s.crew else ""))
+                             + (_(" · nachgetragen") if s.manual else "")
+                             + (_(" · Mehrfahrerbetrieb") if s.crew else ""))
         for v in self.violations:
             if abs((v.start - t).total_seconds()) < 20 * 60:
-                lines.append(f"<span style='color:{CAT_COLORS.get(v.category)}'>▼ {v.category}: {v.title}</span>")
+                lines.append(_("<span style='color:{0}'>▼ {1}: {2}</span>").format(CAT_COLORS.get(v.category), v.category, v.title))
         if lines:
             QToolTip.showText(ev.globalPosition().toPoint(), "<br>".join(lines), self)
         else:
@@ -183,7 +185,7 @@ class SpeedChart(QWidget):
             p.setPen(QPen(QColor(128, 128, 128, 80)))
         if not self.points:
             p.setPen(fg)
-            p.drawText(self.rect(), Qt.AlignCenter, "Keine Geschwindigkeitsdaten für diesen Tag")
+            p.drawText(self.rect(), Qt.AlignCenter, _("Keine Geschwindigkeitsdaten für diesen Tag"))
             return
         t0 = self.points[0][0]
         t1 = self.points[-1][0]
@@ -356,4 +358,4 @@ class SpanChart(QWidget):
             t += timedelta(hours=step)
         p.setPen(QColor("#c0392b"))
         p.drawText(QRectF(self._x(self.start), 0, 300, 14), Qt.AlignLeft,
-                   "▼ beanstandeter Zeitraum")
+                   _("▼ beanstandeter Zeitraum"))

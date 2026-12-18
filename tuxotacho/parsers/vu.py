@@ -12,6 +12,8 @@ File = sequence of blocks: SID 0x76, TREP, data.
 """
 from __future__ import annotations
 
+from ..i18n import _
+
 from dataclasses import dataclass, field
 from datetime import timedelta, datetime
 
@@ -21,8 +23,8 @@ from ..model import DayRecord, DriverData, Segment, SpecialCondition, UNKNOWN, m
 from .card import decode_activity_change, gnss_place, gnss_place_auth
 
 TREP_NAMES = {1: "overview", 2: "activities", 3: "events", 4: "speed", 5: "technical"}
-BLOCK_TITLES = {"overview": "Übersicht", "activities": "Tätigkeiten", "events": "Ereignisse und Störungen",
-                "speed": "Detaillierte Geschwindigkeit", "technical": "Technische Daten"}
+BLOCK_TITLES = {"overview": _("Übersicht"), "activities": _("Tätigkeiten"), "events": _("Ereignisse und Störungen"),
+                "speed": _("Detaillierte Geschwindigkeit"), "technical": _("Technische Daten")}
 
 
 @dataclass
@@ -71,9 +73,9 @@ class VuFile:
             if num not in per_card:
                 sur, first = names.get(num, ("", ""))
                 if not num:
-                    sur, first = "Ohne Karte", f"(Fahrzeug {self.vehicle})"
+                    sur, first = _("Ohne Karte"), _('(Fahrzeug {0})').format(self.vehicle)
                 per_card[num] = DriverData(card_number=num, surname=sur, first_names=first,
-                                           source=f"Fahrtenschreiber {self.vehicle}")
+                                           source=_('Fahrtenschreiber {0}').format(self.vehicle))
             return per_card[num]
 
         iw_all = []
@@ -121,7 +123,7 @@ def parse_vu_file(raw: bytes) -> VuFile:
     gens = set()
     while pos < len(raw) - 2:
         if raw[pos] != 0x76:
-            vf.errors.append(f"Unerwartete Daten bei Offset {pos} (0x{raw[pos]:02X})")
+            vf.errors.append(_('Unerwartete Daten bei Offset {0} (0x{1:02X})').format(pos, raw[pos]))
             break
         trep = raw[pos + 1]
         start = pos + 2
@@ -130,7 +132,7 @@ def parse_vu_file(raw: bytes) -> VuFile:
         gen = 1 if trep < 0x20 else (2 if trep < 0x30 else 3)
         name = TREP_NAMES.get(base)
         if name is None:
-            vf.errors.append(f"Unbekannter Block TREP 0x{trep:02X}")
+            vf.errors.append(_('Unbekannter Block TREP 0x{0:02X}').format(trep))
             break
         try:
             if gen == 1:
@@ -138,13 +140,13 @@ def parse_vu_file(raw: bytes) -> VuFile:
             else:
                 parse_gen2_block(r, vf, name, gen)
         except (ParseError, IndexError, ValueError) as e:
-            vf.errors.append(f"Block {BLOCK_TITLES[name]} (TREP {trep:02X}): {e}")
+            vf.errors.append(_('Block {0} (TREP {1:02X}): {2}').format(BLOCK_TITLES[name], trep, e))
             break
         gens.add(gen)
         vf.blocks.append((trep, pos, r.pos - pos))
         pos = r.pos
     if not vf.blocks:
-        raise ParseError("Keine Fahrtenschreiber-Daten gefunden")
+        raise ParseError(_("Keine Fahrtenschreiber-Daten gefunden"))
     vf.generation = max(gens) if gens else 1
     vf.activities.sort(key=lambda d: d["date"] or datetime.min)
     return vf
@@ -169,16 +171,16 @@ def g1_overview(r: Reader, vf: VuFile):
     o["last_download"] = {"time": r.time_real(), "card": r.full_card_number(), "company": r.name()}
     n = r.u8()
     o["company_locks"] = [{"lock_in": r.time_real(), "lock_out": r.time_real(), "company": r.name(),
-                           "address": r.address(), "card": r.full_card_number()} for _ in range(n)]
+                           "address": r.address(), "card": r.full_card_number()} for _n in range(n)]
     n = r.u8()
     o["controls"] = [{"control_type": codes.control_type(r.u8()), "time": r.time_real(),
                       "card": r.full_card_number(), "download_begin": r.time_real(),
-                      "download_end": r.time_real()} for _ in range(n)]
+                      "download_end": r.time_real()} for _n in range(n)]
     o["signature"] = r.bytes(128).hex()
 
 
 def card_slots(v: int) -> dict:
-    names = {0: "keine Karte", 1: "Fahrerkarte", 2: "Werkstattkarte", 3: "Kontrollkarte", 4: "Unternehmenskarte"}
+    names = {0: _("keine Karte"), 1: _("Fahrerkarte"), 2: _("Werkstattkarte"), 3: _("Kontrollkarte"), 4: _("Unternehmenskarte")}
     return {"driver": names.get(v & 0x0F, str(v & 0x0F)), "codriver": names.get(v >> 4, str(v >> 4))}
 
 
@@ -227,20 +229,20 @@ def place_record(x: Reader, gen: int, auth: bool = False) -> dict:
 def g1_activities(r: Reader, vf: VuFile):
     day = {"date": r.time_real(), "odometer_midnight": r.odometer()}
     n = r.u16()
-    day["card_iw"] = [iw_record(r.sub(129), 1) for _ in range(n)]
+    day["card_iw"] = [iw_record(r.sub(129), 1) for _n in range(n)]
     n = r.u16()
-    changes = [r.u16() for _ in range(n)]
+    changes = [r.u16() for _n in range(n)]
     day["segments"] = vu_changes_to_segments(day["date"], changes) if day["date"] else []
     n = r.u8()
     day["places"] = []
-    for _ in range(n):
+    for _n in range(n):
         x = r.sub(28)
         card = x.full_card_number()
         p = place_record(x, 1)
         p["card"] = card
         day["places"].append(p)
     n = r.u16()
-    day["specific_conditions"] = [{"time": r.time_real(), "code": r.u8()} for _ in range(n)]
+    day["specific_conditions"] = [{"time": r.time_real(), "code": r.u8()} for _n in range(n)]
     r.skip(128)
     vf.activities.append(day)
 
@@ -283,21 +285,21 @@ def time_adj_record(x: Reader, gen: int) -> dict:
 def g1_events(r: Reader, vf: VuFile):
     ev = vf.events
     n = r.u8()
-    ev["faults"] += [event_record(r.sub(82), 1, True) for _ in range(n)]
+    ev["faults"] += [event_record(r.sub(82), 1, True) for _n in range(n)]
     n = r.u8()
-    ev["events"] += [event_record(r.sub(83), 1, False) for _ in range(n)]
+    ev["events"] += [event_record(r.sub(83), 1, False) for _n in range(n)]
     ev["overspeed_control"] = {"last_control": r.time_real(), "first_since": r.time_real(),
                                "number_since": r.u8()}
     n = r.u8()
-    ev["overspeed"] += [overspeed_record(r.sub(31), 1) for _ in range(n)]
+    ev["overspeed"] += [overspeed_record(r.sub(31), 1) for _n in range(n)]
     n = r.u8()
-    ev["time_adjustments"] += [time_adj_record(r.sub(98), 1) for _ in range(n)]
+    ev["time_adjustments"] += [time_adj_record(r.sub(98), 1) for _n in range(n)]
     r.skip(128)
 
 
 def g1_speed(r: Reader, vf: VuFile):
     n = r.u16()
-    for _ in range(n):
+    for _n in range(n):
         t = r.time_real()
         vf.speed_blocks.append((t, list(r.bytes(60))))
     r.skip(128)
@@ -333,7 +335,7 @@ def g1_technical(r: Reader, vf: VuFile):
     t["sensor"] = [{"serial": r.extended_serial(), "approval": r.ia5(8), "pairing_date": r.time_real()}]
     n = r.u8()
     t.setdefault("calibrations", [])
-    t["calibrations"] += [calibration_record(r.sub(167), 1) for _ in range(n)]
+    t["calibrations"] += [calibration_record(r.sub(167), 1) for _n in range(n)]
     r.skip(128)
 
 
@@ -349,12 +351,12 @@ def read_record_arrays(r: Reader) -> list[tuple[int, int, list[bytes]]]:
         rtype = r.u8()
         size = r.u16()
         n = r.u16()
-        recs = [r.bytes(size) for _ in range(n)]
+        recs = [r.bytes(size) for _n in range(n)]
         arrays.append((rtype, size, recs))
         if rtype == 0x08:
             return arrays
         if len(arrays) > 20:
-            raise ParseError("Signatur am Blockende fehlt")
+            raise ParseError(_("Signatur am Blockende fehlt"))
 
 
 def parse_gen2_block(r: Reader, vf: VuFile, name: str, gen: int):
@@ -393,7 +395,7 @@ def parse_gen2_block(r: Reader, vf: VuFile, name: str, gen: int):
                         "country_left": codes.nation(x.u8()), "country_entered": codes.nation(x.u8()),
                         **gnss_place_auth(x), "odometer": x.odometer()})
                 elif rtype == 0x23:
-                    ops = {1: "Beladen", 2: "Entladen", 3: "Be- und Entladen"}
+                    ops = {1: _("Beladen"), 2: _("Entladen"), 3: _("Be- und Entladen")}
                     day["load_unload"].append({
                         "time": x.time_real(), "operation": ops.get(x.u8(), "?"),
                         "card_driver": x.full_card_number_gen(), "card_codriver": x.full_card_number_gen(),

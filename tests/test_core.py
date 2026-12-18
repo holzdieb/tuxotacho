@@ -249,3 +249,22 @@ def test_passenger_12_day_rule():
            and "reduziert" not in v.title]
     assert goods
     assert not pax
+
+
+def test_english_catalogue_keeps_placeholders():
+    import json
+    import re
+    from pathlib import Path
+    cat = json.loads((Path(__file__).parent.parent / "tuxotacho" / "locale" / "en.json").read_text(encoding="utf-8"))
+    for de, en in cat.items():
+        assert sorted(re.findall(r"\{(\d+)", de)) == sorted(re.findall(r"\{(\d+)", en)), de
+
+
+def test_rest_running_at_download_is_not_judged():
+    t0 = datetime(2026, 11, 2, 6, tzinfo=UTC)
+    iv = schedule(t0, [("L", 4), ("R", 0.75), ("L", 4), ("R", 2)])
+    d = load_bytes(card_file(iv)).to_driver()
+    d.download_time = t0 + timedelta(hours=10, minutes=45)
+    an = analyse(d, now=NOW)
+    assert "561-8.2" not in rules(an)
+    assert an.shifts[-1].rest_type == "offen"

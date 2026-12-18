@@ -3,14 +3,16 @@
 """Monthly and yearly totals of working days, times, distance and violations."""
 from __future__ import annotations
 
+from ..i18n import _
+
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from ..model import REST, AVAILABLE, WORK, DRIVE
 from .engine import Analysis
 
-MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September",
-          "Oktober", "November", "Dezember"]
+MONTHS = [_("Januar"), _("Februar"), _("März"), _("April"), _("Mai"), _("Juni"), _("Juli"), _("August"), _("September"),
+          _("Oktober"), _("November"), _("Dezember")]
 
 
 @dataclass
@@ -102,9 +104,9 @@ def summarise(an: Analysis, tz) -> tuple[list[PeriodSummary], list[PeriodSummary
     return ([months[k] for k in sorted(months)], [years[k] for k in sorted(years)])
 
 
-HEADERS = ["Zeitraum", "Arbeitstage", "Lenktage", "Lenken", "Arbeit", "Bereitschaft", "Arbeitszeit",
-           "Ø Arbeitszeit/Tag", "Ø Schicht", "Längste Schicht", "km", "Ø km/Arbeitstag",
-           "Verstöße (MSI/VSI/SI/MI)", "ArbZG"]
+HEADERS = [_("Zeitraum"), _("Arbeitstage"), _("Lenktage"), _("Lenken"), _("Arbeit"), _("Bereitschaft"), _("Arbeitszeit"),
+           _("Ø Arbeitszeit/Tag"), _("Ø Schicht"), _("Längste Schicht"), "km", _("Ø km/Arbeitstag"),
+           _("Verstöße (MSI/VSI/SI/MI)"), "ArbZG"]
 
 
 def total(periods: list[PeriodSummary]) -> PeriodSummary:
@@ -150,12 +152,12 @@ def table_rows(an: Analysis, tz) -> list[tuple[str, list]]:
     for y in years:
         for m in (m for m in months if m.year == y.year):
             out.append(("month", row(m, m.label + (" *" if partial(m) else ""))))
-        out.append(("year", row(y, f"Jahr {y.year}")))
+        out.append(("year", row(y, _('Jahr {0}').format(y.year))))
     if len(years) > 1:
-        out.append(("total", row(total(years), "Gesamt")))
+        out.append(("total", row(total(years), _("Gesamt"))))
     return out
 
 
-NOTE = ("Zeiten werden an Mitternacht (Ortszeit) aufgeteilt, Arbeitstage und Schichtlängen zählen zum Monat des "
+NOTE = (_("Zeiten werden an Mitternacht (Ortszeit) aufgeteilt, Arbeitstage und Schichtlängen zählen zum Monat des "
         "Schichtbeginns. Arbeitszeit = Lenken + andere Arbeit. km laut Fahrerkarte (Tageskilometer). "
-        "* = Monat nur teilweise in den Daten enthalten.")
+        "* = Monat nur teilweise in den Daten enthalten."))

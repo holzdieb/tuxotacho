@@ -3,6 +3,8 @@
 """Simple OpenStreetMap map widget (no WebEngine needed) for GNSS positions."""
 from __future__ import annotations
 
+from ..i18n import _
+
 import math
 import os
 from dataclasses import dataclass
@@ -21,10 +23,10 @@ TILE = 256
 TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 
 KINDS = {
-    "gnss": ("#0b7a75", "GNSS-Position (alle 3 h Lenkzeit)"),
-    "begin": ("#2e86ab", "Beginn Arbeitstag"),
-    "end": ("#8e44ad", "Ende Arbeitstag"),
-    "border": ("#e67e22", "Grenzübertritt"),
+    "gnss": ("#0b7a75", _("GNSS-Position (alle 3 h Lenkzeit)")),
+    "begin": ("#2e86ab", _("Beginn Arbeitstag")),
+    "end": ("#8e44ad", _("Ende Arbeitstag")),
+    "border": ("#e67e22", _("Grenzübertritt")),
     "load": ("#c0392b", "Be-/Entladen"),
 }
 
@@ -58,21 +60,21 @@ def points_from_card(cf) -> list[MapPoint]:
     for g in d2.get("GNSS_Places") or []:
         if valid(g.get("lat"), g.get("lon")):
             pts.append(MapPoint(g["time"], g["lat"], g["lon"], "gnss",
-                                f"GNSS-Position · km {g.get('odometer', '')}"))
+                                _('GNSS-Position · km {0}').format(g.get('odometer', ''))))
     for p in d2.get("Places") or []:
         gn = p.get("gnss") or {}
         if valid(gn.get("lat"), gn.get("lon")):
             kind = "begin" if p["entry_type"] in (0, 2, 4, 6) else "end"
             pts.append(MapPoint(p["time"], gn["lat"], gn["lon"], kind,
-                                f"{p['entry']} · {p['country']} · km {p['odometer']}"))
+                                _('{0} · {1} · km {2}').format(p['entry'], p['country'], p['odometer'])))
     for b in d2.get("Border_Crossings") or []:
         if valid(b.get("lat"), b.get("lon")) and b.get("time"):
             pts.append(MapPoint(b["time"], b["lat"], b["lon"], "border",
-                                f"Grenzübertritt {b['country_left']} → {b['country_entered']} · km {b.get('odometer', '')}"))
+                                _('Grenzübertritt {0} → {1} · km {2}').format(b['country_left'], b['country_entered'], b.get('odometer', ''))))
     for l in d2.get("Load_Unload_Operations") or []:
         pl = l.get("place") or {}
         if valid(pl.get("lat"), pl.get("lon")):
-            pts.append(MapPoint(l["time"], pl["lat"], pl["lon"], "load", f"{l['operation']} · km {l.get('odometer', '')}"))
+            pts.append(MapPoint(l["time"], pl["lat"], pl["lon"], "load", _('{0} · km {1}').format(l['operation'], l.get('odometer', ''))))
     pts.sort(key=lambda p: p.time)
     return pts
 
@@ -82,7 +84,7 @@ def points_from_vu(vu) -> list[MapPoint]:
     for day in vu.activities:
         for g in day.get("gnss", []):
             if valid(g.get("lat"), g.get("lon")) and g.get("time"):
-                pts.append(MapPoint(g["time"], g["lat"], g["lon"], "gnss", f"GNSS-Position · km {g.get('odometer', '')}"))
+                pts.append(MapPoint(g["time"], g["lat"], g["lon"], "gnss", _('GNSS-Position · km {0}').format(g.get('odometer', ''))))
         for p in day.get("places", []):
             gn = p.get("gnss") or {}
             if valid(gn.get("lat"), gn.get("lon")) and p.get("time"):
@@ -91,7 +93,7 @@ def points_from_vu(vu) -> list[MapPoint]:
         for b in day.get("border_crossings", []):
             if valid(b.get("lat"), b.get("lon")) and b.get("time"):
                 pts.append(MapPoint(b["time"], b["lat"], b["lon"], "border",
-                                    f"Grenzübertritt {b['country_left']} → {b['country_entered']}"))
+                                    _('Grenzübertritt {0} → {1}').format(b['country_left'], b['country_entered'])))
         for l in day.get("load_unload", []):
             pl = l.get("place") or {}
             if valid(pl.get("lat"), pl.get("lon")):
@@ -231,14 +233,14 @@ class SlippyMap(QWidget):
         p.setFont(f)
         p.fillRect(QRectF(self.width() - 190, self.height() - 16, 190, 16), QColor(255, 255, 255, 200))
         p.drawText(QRectF(self.width() - 188, self.height() - 16, 186, 16), Qt.AlignRight | Qt.AlignVCenter,
-                   "© OpenStreetMap-Mitwirkende")
+                   _("© OpenStreetMap-Mitwirkende"))
         if self.offline:
             p.fillRect(QRectF(8, 8, 330, 22), QColor(255, 255, 255, 220))
-            p.drawText(QRectF(12, 8, 320, 22), Qt.AlignVCenter, "Keine Internetverbindung: Karte ohne Hintergrund")
+            p.drawText(QRectF(12, 8, 320, 22), Qt.AlignVCenter, _("Keine Internetverbindung: Karte ohne Hintergrund"))
         if not self.points:
             p.fillRect(QRectF(0, self.height() / 2 - 20, self.width(), 40), QColor(255, 255, 255, 220))
-            p.drawText(self.rect(), Qt.AlignCenter, "Keine GNSS-Positionen in diesem Zeitraum "
-                                                    "(erst ab Smart-Tacho / Karte der 2. Generation)")
+            p.drawText(self.rect(), Qt.AlignCenter, _("Keine GNSS-Positionen in diesem Zeitraum "
+                                                    "(erst ab Smart-Tacho / Karte der 2. Generation)"))
         p.end()
 
     # interaction
@@ -287,8 +289,7 @@ class SlippyMap(QWidget):
         if pt:
             t = pt.time.astimezone(self.tz) if self.tz else pt.time
             QToolTip.showText(ev.globalPosition().toPoint(),
-                              f"<b>{t:%d.%m.%Y %H:%M}</b><br>{pt.text}<br>{pt.lat:.5f}, {pt.lon:.5f}"
-                              f"<br><i>Doppelklick: in OpenStreetMap öffnen</i>", self)
+                              _('<b>{0:%d.%m.%Y %H:%M}</b><br>{1}<br>{2:.5f}, {3:.5f}<br><i>Doppelklick: in OpenStreetMap öffnen</i>').format(t, pt.text, pt.lat, pt.lon), self)
         else:
             QToolTip.hideText()
 
@@ -302,29 +303,29 @@ class MapPanel(QWidget):
         self.tz = tz
         v = QVBoxLayout(self)
         top = QHBoxLayout()
-        top.addWidget(QLabel("Tag:"))
+        top.addWidget(QLabel(_("Tag:")))
         self.day = QComboBox()
-        self.day.addItem("Alle Tage", None)
+        self.day.addItem(_("Alle Tage"), None)
         days = sorted({p.time.astimezone(tz).date() for p in points}, reverse=True)
-        wd = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+        wd = [_("Mo"), _("Di"), _("Mi"), _("Do"), _("Fr"), _("Sa"), _("So")]
         for d in days:
             n = sum(1 for p in points if p.time.astimezone(tz).date() == d)
-            self.day.addItem(f"{wd[d.weekday()]} {d:%d.%m.%Y}  ({n} Punkte)", d)
+            self.day.addItem(_('{0} {1:%d.%m.%Y}  ({2} Punkte)').format(wd[d.weekday()], d, n), d)
         top.addWidget(self.day)
-        prev = QPushButton("◀ Vorheriger Tag")
-        nxt = QPushButton("Nächster Tag ▶")
+        prev = QPushButton(_("◀ Vorheriger Tag"))
+        nxt = QPushButton(_("Nächster Tag ▶"))
         prev.clicked.connect(lambda: self._step(1))
         nxt.clicked.connect(lambda: self._step(-1))
         top.addWidget(prev)
         top.addWidget(nxt)
-        fit = QPushButton("Alles zeigen")
+        fit = QPushButton(_("Alles zeigen"))
         top.addWidget(fit)
         top.addStretch(1)
         self.count = QLabel()
         top.addWidget(self.count)
         v.addLayout(top)
         legend = QLabel("   ".join(f"<span style='color:{c}'>●</span> {t}" for c, t in KINDS.values()) +
-                        "   ·   Mausrad: zoomen, ziehen: verschieben")
+                        _("   ·   Mausrad: zoomen, ziehen: verschieben"))
         v.addWidget(legend)
         self.map = SlippyMap()
         v.addWidget(self.map, 1)
@@ -342,7 +343,7 @@ class MapPanel(QWidget):
     def apply(self):
         d = self.day.currentData()
         pts = [p for p in self.all_points if d is None or p.time.astimezone(self.tz).date() == d]
-        self.count.setText(f"{len(pts)} Positionen")
+        self.count.setText(_('{0} Positionen').format(len(pts)))
         self.map.set_points(pts, self.tz)
 
     def showEvent(self, ev):

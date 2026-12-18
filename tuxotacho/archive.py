@@ -3,6 +3,7 @@
 """Local archive of downloaded files and download deadlines."""
 from __future__ import annotations
 
+from .i18n import _
 import json
 import os
 import re
@@ -36,7 +37,7 @@ def migrate_from_tacholinux() -> list[str]:
         except ValueError:
             pass
         new_cfg.write_text(text)
-        done.append("Einstellungen übernommen")
+        done.append(_("Einstellungen übernommen"))
     old_cache, new_cache = cache_root / "tacholinux", cache_root / "tuxotacho"
     if old_cache.is_dir() and not new_cache.exists():
         old_cache.rename(new_cache)

@@ -9,6 +9,8 @@ The file is a concatenation of TLV objects (Appendix 7, DDP_041..046):
 """
 from __future__ import annotations
 
+from ..i18n import _
+
 from dataclasses import dataclass, field
 from datetime import timedelta
 
@@ -33,18 +35,18 @@ FILES = {
 
 FILE_TITLES = {
     "ICC": "Chipkarten-Kennung", "IC": "Chip-Kennung",
-    "Application_Identification": "Anwendungskennung", "Events_Data": "Ereignisse",
-    "Faults_Data": "Störungen", "Driver_Activity_Data": "Fahrertätigkeiten",
-    "Vehicles_Used": "Benutzte Fahrzeuge", "Places": "Orte (Beginn/Ende Arbeitstag)",
-    "Current_Usage": "Aktuelle Benutzung", "Control_Activity_Data": "Kontrollen",
-    "Card_Download": "Letzter Karten-Download", "Identification": "Karten- und Inhaberdaten",
-    "Driving_Licence_Info": "Führerschein", "Specific_Conditions": "Besondere Bedingungen",
-    "VehicleUnits_Used": "Benutzte Fahrzeugeinheiten", "GNSS_Places": "GNSS-Positionen (3 h Lenkzeit)",
-    "Application_Identification_V2": "Anwendungskennung V2",
-    "Places_Authentication": "Authentisierung Orte",
-    "GNSS_Places_Authentication": "Authentisierung GNSS-Positionen",
-    "Border_Crossings": "Grenzübertritte", "Load_Unload_Operations": "Be-/Entladevorgänge",
-    "Load_Type_Entries": "Ladungsart-Einträge", "VU_Configuration": "FE-Konfiguration",
+    "Application_Identification": _("Anwendungskennung"), "Events_Data": _("Ereignisse"),
+    "Faults_Data": _("Störungen"), "Driver_Activity_Data": _("Fahrertätigkeiten"),
+    "Vehicles_Used": _("Benutzte Fahrzeuge"), "Places": _("Orte (Beginn/Ende Arbeitstag)"),
+    "Current_Usage": _("Aktuelle Benutzung"), "Control_Activity_Data": _("Kontrollen"),
+    "Card_Download": _("Letzter Karten-Download"), "Identification": _("Karten- und Inhaberdaten"),
+    "Driving_Licence_Info": _("Führerschein"), "Specific_Conditions": _("Besondere Bedingungen"),
+    "VehicleUnits_Used": _("Benutzte Fahrzeugeinheiten"), "GNSS_Places": _("GNSS-Positionen (3 h Lenkzeit)"),
+    "Application_Identification_V2": _("Anwendungskennung V2"),
+    "Places_Authentication": _("Authentisierung Orte"),
+    "GNSS_Places_Authentication": _("Authentisierung GNSS-Positionen"),
+    "Border_Crossings": _("Grenzübertritte"), "Load_Unload_Operations": _("Be-/Entladevorgänge"),
+    "Load_Type_Entries": _("Ladungsart-Einträge"), "VU_Configuration": "FE-Konfiguration",
 }
 
 
@@ -60,7 +62,7 @@ class CardFile:
 
     @property
     def generation(self) -> int:
-        if any(gen == 2 for (_, gen) in self.blocks):
+        if any(gen == 2 for (_g, gen) in self.blocks):
             if (0x0525, 2) in self.blocks:
                 return 3   # Gen2 version 2 (Smart-Tacho 2)
             return 2
@@ -68,8 +70,8 @@ class CardFile:
 
     @property
     def generation_label(self) -> str:
-        return {1: "1. Generation (digital)", 2: "2. Generation (Smart-Tacho 1)",
-                3: "2. Generation Version 2 (Smart-Tacho 2)"}[self.generation]
+        return {1: _("1. Generation (digital)"), 2: _("2. Generation (Smart-Tacho 1)"),
+                3: _("2. Generation Version 2 (Smart-Tacho 2)")}[self.generation]
 
     def best(self, name: str):
         """Prefer Gen2 data, fall back to Gen1."""
@@ -89,9 +91,16 @@ class CardFile:
         card = ident.get("card", {})
         d = DriverData(card_number=card.get("card_number", ""),
                        surname=holder.get("surname", ""), first_names=holder.get("first_names", ""),
-                       birth_date=holder.get("birth_date"), source="Fahrerkarte")
+                       birth_date=holder.get("birth_date"), source=_("Fahrerkarte"))
         act = self.best("Driver_Activity_Data") or {}
         d.days = act.get("days", [])
+        used = [v for v in (self.best("Vehicles_Used") or []) if v.get("first_use") and v.get("last_use")]
+        for day in d.days:
+            for seg in day.segments:
+                if seg.card_inserted and not seg.vehicle:
+                    v = next((v for v in used if v["first_use"] <= seg.start < v["last_use"]), None)
+                    if v:
+                        seg.vehicle = v["vehicle"].get("number", "")
         sc = self.best("Specific_Conditions") or []
         d.conditions = [SpecialCondition(r["time"], r["code"]) for r in sc]
         dl = self.best("Card_Download")
@@ -110,7 +119,7 @@ def parse_card_file(raw: bytes) -> CardFile:
         length = int.from_bytes(raw[pos + 3:pos + 5], "big")
         pos += 5
         if length == 0xFFFF or pos + length > len(raw):
-            cf.errors.append(f"Ungültige Länge bei Tag {fid:04X}{app:02X}")
+            cf.errors.append(_('Ungültige Länge bei Tag {0:04X}{1:02X}').format(fid, app))
             break
         value = raw[pos:pos + length]
         pos += length
@@ -121,9 +130,9 @@ def parse_card_file(raw: bytes) -> CardFile:
         elif app in (1, 3):
             cf.signatures[(fid, 1 if app == 1 else 2)] = value
         else:
-            cf.errors.append(f"Unbekannter Tag {fid:04X}{app:02X}")
+            cf.errors.append(_('Unbekannter Tag {0:04X}{1:02X}').format(fid, app))
     if not cf.blocks:
-        raise ParseError("Keine Fahrerkarten-Daten gefunden (kein gültiges TLV-Format)")
+        raise ParseError(_("Keine Fahrerkarten-Daten gefunden (kein gültiges TLV-Format)"))
 
     # Application identification first, it gives the sizes for the rest
     for gen in (1, 2):
@@ -211,11 +220,11 @@ def parse_ef(fid: int, gen: int, b: bytes, ctx: dict):
                                         **gnss_place_auth(x), "odometer": x.odometer()},
                       key="time")
     if fid == 0x0529:
-        ops = {1: "Beladen", 2: "Entladen", 3: "Be- und Entladen"}
+        ops = {1: _("Beladen"), 2: _("Entladen"), 3: _("Be- und Entladen")}
         return cyclic(b, 20, lambda x: {"time": x.time_real(), "operation": ops.get(x.u8(), "?"),
                                         "place": gnss_place_auth(x), "odometer": x.odometer()})
     if fid == 0x0530:
-        lt = {0: "nicht definiert", 1: "Güter", 2: "Personen"}
+        lt = {0: _("nicht definiert"), 1: _("Güter"), 2: _("Personen")}
         return cyclic(b, 5, lambda x: {"time": x.time_real(), "load_type": lt.get(x.u8(), "?")})
     if fid in (0xC100, 0xC101, 0xC108, 0xC109):
         return {"length": len(b), "certificate": b.hex()}
@@ -271,7 +280,7 @@ def parse_event_fault(b: bytes, n_types: int, ctx: dict, key: str, is_fault: boo
     r = Reader(b)
     out = []
     for t in range(n_types):
-        for _ in range(per_type):
+        for _n in range(per_type):
             if r.remaining < 24:
                 break
             x = r.sub(24)
@@ -393,7 +402,7 @@ def parse_activity(b: bytes) -> dict:
     days = []
     pos = newest
     seen = set()
-    for _ in range(400):
+    for _n in range(400):
         if pos in seen or pos >= size:
             break
         seen.add(pos)

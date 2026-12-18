@@ -1,5 +1,7 @@
 # TuxoTacho – Anleitung für Betatester
 
+*[English version](TESTING.md)*
+
 Danke, dass du TuxoTacho testest! Das Programm ist eine **Beta-Version**: Die Auswertung ist
 nicht amtlich geprüft oder zertifiziert. Bitte verlass dich bei Kontrollen und gegenüber
 Behörden nicht allein darauf und prüfe die Ergebnisse mit deinem bisherigen Programm gegen.
@@ -18,6 +20,9 @@ auf den Schreibtisch soll. Danach steht TuxoTacho im Startmenü unter **Büro**.
 Kartenleser prüfen: `pcsc_scan` im Terminal, Karte stecken – die ATR-Zeile muss erscheinen.
 Läuft eine virtuelle Maschine (z. B. Windows in KVM/VirtualBox), darf der Kartenleser dort
 **nicht** durchgereicht sein.
+
+Keine Karte zur Hand? Die Demo-Karte `examples/C_20261217_1630_M_Mustermann_DF00001234567800.ddd`
+(Fantasiedaten) öffnen.
 
 ## 2. Was bitte testen
 

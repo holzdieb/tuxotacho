@@ -3,6 +3,8 @@
 """Command line interface: tuxotacho <command> ..."""
 from __future__ import annotations
 
+from .i18n import _
+
 import argparse
 import json
 import sys
@@ -39,26 +41,25 @@ def cmd_info(args):
     tz = tzinfo(args.tz)
     if isinstance(p, CardFile):
         ident = p.identification
-        print(f"Fahrerkarte  {p.generation_label}")
-        print(f"  Inhaber:    {ident.get('holder', {}).get('surname')}, {ident.get('holder', {}).get('first_names')}")
-        print(f"  Karte:      {ident.get('card', {}).get('card_number')}  ({ident.get('card', {}).get('issuing_state')})")
-        print(f"  Gültig bis: {fdt(ident.get('card', {}).get('expiry_date'), tz)}")
+        print(_('Fahrerkarte  {0}').format(p.generation_label))
+        print(_('  Inhaber:    {0}, {1}').format(ident.get('holder', {}).get('surname'), ident.get('holder', {}).get('first_names')))
+        print(_('  Karte:      {0}  ({1})').format(ident.get('card', {}).get('card_number'), ident.get('card', {}).get('issuing_state')))
+        print(_('  Gültig bis: {0}').format(fdt(ident.get('card', {}).get('expiry_date'), tz)))
         dl = p.best("Card_Download") or {}
-        print(f"  Letzter Download: {fdt(dl.get('last_download'), tz)}")
+        print(_('  Letzter Download: {0}').format(fdt(dl.get('last_download'), tz)))
         days = (p.best('Driver_Activity_Data') or {}).get('days', [])
         if days:
-            print(f"  Tätigkeitsdaten: {len(days)} Tage, {days[0].date:%d.%m.%Y} – {days[-1].date:%d.%m.%Y}")
-        print(f"  Ereignisse: {len(p.best('Events_Data') or [])}, Störungen: {len(p.best('Faults_Data') or [])}, "
-              f"Fahrzeuge: {len(p.best('Vehicles_Used') or [])}")
+            print(_('  Tätigkeitsdaten: {0} Tage, {1:%d.%m.%Y} – {2:%d.%m.%Y}').format(len(days), days[0].date, days[-1].date))
+        print(_('  Ereignisse: {0}, Störungen: {1}, Fahrzeuge: {2}').format(len(p.best('Events_Data') or []), len(p.best('Faults_Data') or []), len(p.best('Vehicles_Used') or [])))
     else:
-        print(f"Fahrtenschreiber  {p.generation_label}")
+        print(_('Fahrtenschreiber  {0}').format(p.generation_label))
         ident = p.technical.get("identification", {})
-        print(f"  Hersteller: {ident.get('manufacturer_name', '-')}  Software {ident.get('software_version', '')}")
-        print(f"  Fahrzeug:   {p.vehicle}  FIN {p.overview.get('vin', '')}")
-        print(f"  Zeitraum:   {fdt(p.overview.get('downloadable_from'), tz)} – {fdt(p.overview.get('downloadable_to'), tz)}")
-        print(f"  Tage: {len(p.activities)}, Ereignisse: {len(p.events['events'])}, Störungen: {len(p.events['faults'])}")
+        print(_('  Hersteller: {0}  Software {1}').format(ident.get('manufacturer_name', '-'), ident.get('software_version', '')))
+        print(_('  Fahrzeug:   {0}  FIN {1}').format(p.vehicle, p.overview.get('vin', '')))
+        print(_('  Zeitraum:   {0} – {1}').format(fdt(p.overview.get('downloadable_from'), tz), fdt(p.overview.get('downloadable_to'), tz)))
+        print(_('  Tage: {0}, Ereignisse: {1}, Störungen: {2}').format(len(p.activities), len(p.events['events']), len(p.events['faults'])))
         for d in p.drivers():
-            print(f"  Fahrer: {d.display_name} ({d.card_number or 'ohne Karte'})")
+            print(_('  Fahrer: {0} ({1})').format(d.display_name, d.card_number or 'ohne Karte'))
     for e in p.errors:
         print("  WARNUNG:", e)
 
@@ -71,9 +72,9 @@ def cmd_analyse(args):
         an = analyse(d, st)
         print(f"\n== {d.display_name} ({d.card_number or '-'}) ==")
         if an.period:
-            print(f"Zeitraum {fdt(an.period[0], tz)} – {fdt(an.period[1], tz)}, {len(an.shifts)} Arbeitstage")
+            print(_('Zeitraum {0} – {1}, {2} Arbeitstage').format(fdt(an.period[0], tz), fdt(an.period[1], tz), len(an.shifts)))
         if not an.violations:
-            print("Keine Verstöße.")
+            print(_("Keine Verstöße."))
         for v in an.violations:
             print(f"[{v.category:5}] {fdt(v.start, tz)}  {v.title}: {v.text}")
 
@@ -103,7 +104,7 @@ def cmd_report(args):
         if i:
             out = out.with_name(f"{out.stem}_{i}{out.suffix}")
         out.write_text(html, encoding="utf-8")
-        print("Bericht:", out)
+        print(_("Bericht:"), out)
 
 
 def cmd_readers(args):
@@ -125,7 +126,7 @@ def cmd_read(args):
         res = s.download(mark_download=not args.no_mark, progress=prog)
     except Exception as e:
         s.log.append(f"FEHLER: {e}")
-        print(f"\nProtokoll: {log_path()}")
+        print(_('\nProtokoll: {0}').format(log_path()))
         raise
     finally:
         write_log(s.log)
@@ -138,15 +139,15 @@ def cmd_read(args):
         if out.is_dir():
             out = out / path.name
         out.write_bytes(res.data)
-        print("Gespeichert:", out)
-    print("Archiv:", path)
+        print(_("Gespeichert:"), out)
+    print(_("Archiv:"), path)
     for w in res.warnings:
-        print("Hinweis:", w)
+        print(_("Hinweis:"), w)
     if args.no_mark:
-        print("Download-Vermerk wurde NICHT auf die Karte geschrieben.")
+        print(_("Download-Vermerk wurde NICHT auf die Karte geschrieben."))
     else:
         for k, v in res.download_marked.items():
-            print(f"Download-Vermerk {k}: {'geschrieben' if v is True else v}")
+            print(_('Download-Vermerk {0}: {1}').format(k, 'geschrieben' if v is True else v))
 
 
 def main(argv=None):
@@ -158,26 +159,26 @@ def main(argv=None):
     if argv and not argv[0].startswith("-") and Path(argv[0]).is_file():
         from .gui.app import run
         return run([sys.argv[0]] + argv)
-    ap = argparse.ArgumentParser(prog="tuxotacho", description="Fahrerkarten und Fahrtenschreiber auslesen und auswerten")
+    ap = argparse.ArgumentParser(prog="tuxotacho", description=_("Fahrerkarten und Fahrtenschreiber auslesen und auswerten"))
     ap.add_argument("--version", action="version", version=__version__)
-    ap.add_argument("--tz", default="Europe/Berlin", help="Zeitzone für die Anzeige (Standard Europe/Berlin)")
+    ap.add_argument("--tz", default="Europe/Berlin", help=_("Zeitzone für die Anzeige (Standard Europe/Berlin)"))
     sub = ap.add_subparsers(dest="cmd")
 
     def common(p):
-        p.add_argument("--unknown-not-rest", action="store_true", help="Zeiten ohne Daten nicht als Ruhezeit werten")
-        p.add_argument("--no-arbzg", action="store_true", help="Arbeitszeitgesetz nicht prüfen")
+        p.add_argument("--unknown-not-rest", action="store_true", help=_("Zeiten ohne Daten nicht als Ruhezeit werten"))
+        p.add_argument("--no-arbzg", action="store_true", help=_("Arbeitszeitgesetz nicht prüfen"))
         p.add_argument("--international", action="store_true",
-                       help="Ausnahme grenzüberschreitender Güterverkehr (2 reduzierte Wochenruhezeiten)")
+                       help=_("Ausnahme grenzüberschreitender Güterverkehr (2 reduzierte Wochenruhezeiten)"))
 
-    p = sub.add_parser("info", help="Kurzinfo zu einer .DDD-Datei"); p.add_argument("file"); p.set_defaults(fn=cmd_info)
-    p = sub.add_parser("analyse", help="Verstöße auswerten"); p.add_argument("file"); common(p); p.set_defaults(fn=cmd_analyse)
-    p = sub.add_parser("report", help="HTML-Bericht erzeugen"); p.add_argument("file"); p.add_argument("-o", "--output")
+    p = sub.add_parser("info", help=_("Kurzinfo zu einer .DDD-Datei")); p.add_argument("file"); p.set_defaults(fn=cmd_info)
+    p = sub.add_parser("analyse", help=_("Verstöße auswerten")); p.add_argument("file"); common(p); p.set_defaults(fn=cmd_analyse)
+    p = sub.add_parser("report", help=_("HTML-Bericht erzeugen")); p.add_argument("file"); p.add_argument("-o", "--output")
     common(p); p.set_defaults(fn=cmd_report)
-    p = sub.add_parser("json", help="Alle Daten als JSON ausgeben"); p.add_argument("file"); p.set_defaults(fn=cmd_json)
-    p = sub.add_parser("readers", help="Kartenleser auflisten"); p.set_defaults(fn=cmd_readers)
-    p = sub.add_parser("read", help="Fahrerkarte auslesen")
+    p = sub.add_parser("json", help=_("Alle Daten als JSON ausgeben")); p.add_argument("file"); p.set_defaults(fn=cmd_json)
+    p = sub.add_parser("readers", help=_("Kartenleser auflisten")); p.set_defaults(fn=cmd_readers)
+    p = sub.add_parser("read", help=_("Fahrerkarte auslesen"))
     p.add_argument("--reader"); p.add_argument("-o", "--output")
-    p.add_argument("--no-mark", action="store_true", help="Download-Vermerk nicht auf die Karte schreiben")
+    p.add_argument("--no-mark", action="store_true", help=_("Download-Vermerk nicht auf die Karte schreiben"))
     p.set_defaults(fn=cmd_read)
     args = ap.parse_args(argv)
     if not getattr(args, "fn", None):
@@ -186,11 +187,11 @@ def main(argv=None):
     try:
         args.fn(args)
     except ParseError as e:
-        print("Fehler:", e, file=sys.stderr)
+        print(_("Fehler:"), e, file=sys.stderr)
         return 2
     except Exception as e:  # card errors etc.
         if type(e).__name__ in ("CardError", "FileNotFound"):
-            print("Kartenfehler:", e, file=sys.stderr)
+            print(_("Kartenfehler:"), e, file=sys.stderr)
             return 3
         raise
     return 0

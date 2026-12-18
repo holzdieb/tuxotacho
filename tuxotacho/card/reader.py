@@ -10,6 +10,8 @@ The result is stored in the standard TLV format (DDP_040..046), i.e. the usual .
 """
 from __future__ import annotations
 
+from ..i18n import _
+
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -57,7 +59,7 @@ def log_path():
 def write_log(lines: list[str]):
     try:
         with open(log_path(), "w", encoding="utf-8") as f:
-            f.write(f"TuxoTacho Kartenleser-Protokoll {datetime.now():%d.%m.%Y %H:%M:%S}\n")
+            f.write(_('TuxoTacho Kartenleser-Protokoll {0:%d.%m.%Y %H:%M:%S}\n').format(datetime.now()))
             f.write("\n".join(lines) + "\n")
     except OSError:
         pass
@@ -67,11 +69,11 @@ def list_readers() -> list[str]:
     try:
         from smartcard.System import readers
     except ImportError as e:      # pragma: no cover
-        raise CardError("pyscard ist nicht installiert (Paket python3-pyscard)") from e
+        raise CardError(_("pyscard ist nicht installiert (Paket python3-pyscard)")) from e
     try:
         return [str(r) for r in readers()]
     except Exception as e:  # pcscd not running
-        raise CardError(f"PC/SC-Dienst nicht erreichbar ({e}). Läuft pcscd?") from e
+        raise CardError(_('PC/SC-Dienst nicht erreichbar ({0}). Läuft pcscd?').format(e)) from e
 
 
 @dataclass
@@ -99,10 +101,10 @@ class CardSession:
         from smartcard.Exceptions import NoCardException, CardConnectionException
         rs = readers()
         if not rs:
-            raise CardError("Kein Kartenleser gefunden")
+            raise CardError(_("Kein Kartenleser gefunden"))
         r = next((x for x in rs if self.reader_name is None or str(x) == self.reader_name), None)
         if r is None:
-            raise CardError(f"Kartenleser '{self.reader_name}' nicht gefunden")
+            raise CardError(_("Kartenleser '{0}' nicht gefunden").format(self.reader_name))
         conn = r.createConnection()
         from smartcard.CardConnection import CardConnection
         protos = {"T0": CardConnection.T0_protocol, "T1": CardConnection.T1_protocol}
@@ -119,10 +121,10 @@ class CardSession:
                 last = None
                 break
             except NoCardException as e:
-                raise CardError("Keine Karte im Leser") from e
+                raise CardError(_("Keine Karte im Leser")) from e
             except CardConnectionException as e:
                 last = e
-                self.log.append(f"Verbindung mit {name} fehlgeschlagen: {e}")
+                self.log.append(_('Verbindung mit {0} fehlgeschlagen: {1}').format(name, e))
                 try:
                     conn.disconnect()
                 except Exception:
@@ -130,16 +132,16 @@ class CardSession:
         if last is not None:
             raise CardError(friendly_error(last))
         self.conn = conn
-        self.log.append(f"Leser: {r}  Protokoll: {self.protocol}  ATR: {bytes(conn.getATR()).hex(' ')}")
+        self.log.append(_('Leser: {0}  Protokoll: {1}  ATR: {2}').format(r, self.protocol, bytes(conn.getATR()).hex(' ')))
 
     def reset(self):
         """Warm reset of the card (re-connect with SCARD_RESET_CARD)."""
         try:
             from smartcard.scard import SCARD_RESET_CARD
             self.conn.reconnect(disposition=SCARD_RESET_CARD)
-            self.log.append("Karte zurückgesetzt")
+            self.log.append(_("Karte zurückgesetzt"))
         except Exception as e:  # pragma: no cover
-            self.log.append(f"Reset fehlgeschlagen: {e}")
+            self.log.append(_('Reset fehlgeschlagen: {0}').format(e))
 
     def atr(self) -> bytes:
         return bytes(self.conn.getATR())
@@ -155,8 +157,8 @@ class CardSession:
         try:
             return self.conn.transmit(list(apdu))
         except Exception as e:
-            self.log.append(f"> {bytes(apdu).hex(' ')}  ÜBERTRAGUNGSFEHLER: {e}")
-            raise TransmitError(f"Übertragungsfehler zum Kartenleser ({e})") from e
+            self.log.append(_('> {0}  ÜBERTRAGUNGSFEHLER: {1}').format(bytes(apdu).hex(' '), e))
+            raise TransmitError(_('Übertragungsfehler zum Kartenleser ({0})').format(e)) from e
 
     def transmit(self, apdu: bytes) -> tuple[bytes, int]:
         data, sw1, sw2 = self._raw(apdu)
@@ -170,36 +172,36 @@ class CardSession:
             data, sw1, sw2 = self._raw(list(apdu[:4]) + [sw2])
             data = bytes(data)
         sw = (sw1 << 8) | sw2
-        self.log.append(f"> {apdu.hex(' ')}  < {sw:04X} ({len(data)} Bytes)")
+        self.log.append(_('> {0}  < {1:04X} ({2} Bytes)').format(apdu.hex(' '), sw, len(data)))
         return data, sw
 
     def check(self, sw: int, what: str):
         if sw == 0x9000:
             return
         if sw in (0x6A82, 0x6A88):
-            raise FileNotFound(f"{what}: Datei nicht vorhanden")
-        raise CardError(f"{what}: Kartenfehler {sw:04X}")
+            raise FileNotFound(_('{0}: Datei nicht vorhanden').format(what))
+        raise CardError(_('{0}: Kartenfehler {1:04X}').format(what, sw))
 
     # --- commands --------------------------------------------------------
     def select_aid(self, aid: bytes) -> bool:
-        _, sw = self.transmit(bytes([0x00, 0xA4, 0x04, 0x0C, len(aid)]) + aid)
+        _d, sw = self.transmit(bytes([0x00, 0xA4, 0x04, 0x0C, len(aid)]) + aid)
         return sw == 0x9000
 
     def select_mf(self):
-        _, sw = self.transmit(bytes([0x00, 0xA4, 0x00, 0x0C, 0x02, 0x3F, 0x00]))
+        _d, sw = self.transmit(bytes([0x00, 0xA4, 0x00, 0x0C, 0x02, 0x3F, 0x00]))
         return sw == 0x9000
 
     VALID_SW1 = {0x61, 0x62, 0x63, 0x64, 0x65, 0x67, 0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x90}
 
     def select_ef(self, fid: int):
         apdu = bytes([0x00, 0xA4, 0x02, 0x0C, 0x02, fid >> 8, fid & 0xFF])
-        _, sw = self.transmit(apdu)
+        _d, sw = self.transmit(apdu)
         if (sw >> 8) not in self.VALID_SW1:
             # implausible status word (seen with some readers right after insertion): retry
             time.sleep(0.2)
-            _, sw = self.transmit(apdu)
+            _d, sw = self.transmit(apdu)
             if (sw >> 8) not in self.VALID_SW1:
-                raise BadResponse(f"SELECT {fid:04X}: ungültige Antwort {sw:04X} (Protokoll {self.protocol})")
+                raise BadResponse(_('SELECT {0:04X}: ungültige Antwort {1:04X} (Protokoll {2})').format(fid, sw, self.protocol))
         self.check(sw, f"SELECT {fid:04X}")
 
     def read_ef(self) -> bytes:
@@ -238,15 +240,15 @@ class CardSession:
                 break
             if sw in (0x6B00, 0x6A86) and offset > 0:   # offset beyond end of file
                 break
-            self.check(sw, f"READ BINARY @{offset}")
+            self.check(sw, _('READ BINARY @{0}').format(offset))
         return out
 
     def _read(self, offset: int, le: int):
         return self.transmit(bytes([0x00, 0xB0, (offset >> 8) & 0x7F, offset & 0xFF, le]))
 
     def hash_file(self):
-        _, sw = self.transmit(bytes([0x80, 0x2A, 0x90, 0x00]))
-        self.check(sw, "PERFORM HASH OF FILE")
+        _d, sw = self.transmit(bytes([0x80, 0x2A, 0x90, 0x00]))
+        self.check(sw, _("PERFORM HASH OF FILE"))
 
     SIG_LEN = {1: [0x80], 2: [0x40, 0x60, 0x80, 0x00]}   # Gen2: ECDSA 256/384/512 bit
 
@@ -265,13 +267,13 @@ class CardSession:
                 return data
             if sw != 0x6700:
                 break
-        self.check(sw, "PSO: COMPUTE DIGITAL SIGNATURE")
+        self.check(sw, _("PSO: COMPUTE DIGITAL SIGNATURE"))
         return b""
 
     def update_binary(self, offset: int, data: bytes):
         apdu = bytes([0x00, 0xD6, offset >> 8, offset & 0xFF, len(data)]) + data
-        _, sw = self.transmit(apdu)
-        self.check(sw, "UPDATE BINARY")
+        _d, sw = self.transmit(apdu)
+        self.check(sw, _("UPDATE BINARY"))
 
     # --- high level ------------------------------------------------------
     def download(self, mark_download: bool = True, progress=None) -> DownloadResult:
@@ -283,7 +285,7 @@ class CardSession:
             if fixed or self.conn is None:
                 raise
             other = "T1" if self.protocol == "T0" else "T0"
-            self.log.append(f"--- neuer Versuch mit Protokoll {other} ({e})")
+            self.log.append(_('--- neuer Versuch mit Protokoll {0} ({1})').format(other, e))
             self.disconnect()
             self.protocol = other
             return self._download(mark_download, progress)
@@ -316,19 +318,19 @@ class CardSession:
             except (BadResponse, TransmitError):
                 raise
             except CardError as e:
-                warnings.append(f"EF {fid:04X} nicht gelesen ({e})")
+                warnings.append(_('EF {0:04X} nicht gelesen ({1})').format(fid, e))
 
         generation = 1
         for gen, aid, certs, signed in ((1, AID_G1, G1_CERTS, G1_SIGNED), (2, AID_G2, G2_CERTS, G2_SIGNED)):
             appendix = 0x00 if gen == 1 else 0x02
             if not self.select_aid(aid):
                 if gen == 1:
-                    raise CardError("Keine Fahrtenschreiberkarte (Tachograph-Anwendung nicht gefunden)")
+                    raise CardError(_("Keine Fahrtenschreiberkarte (Tachograph-Anwendung nicht gefunden)"))
                 done += len(certs) + len(signed)
                 continue
             generation = gen
             for fid in certs:
-                tick(f"Zertifikat {fid:04X}")
+                tick(_('Zertifikat {0:04X}').format(fid))
                 try:
                     self.select_ef(fid)
                     tlv(fid, appendix, self.read_ef())
@@ -336,7 +338,7 @@ class CardSession:
                 except FileNotFound:
                     pass
             for fid in signed:
-                tick(f"EF {fid:04X} (G{gen})")
+                tick(_('EF {0:04X} (G{1})').format(fid, gen))
                 try:
                     self.select_ef(fid)
                 except FileNotFound:
@@ -348,7 +350,7 @@ class CardSession:
                     hashed = True
                 except CardError as e:
                     hashed = False
-                    warnings.append(f"{fid:04X}/G{gen}: kein Hash ({e})")
+                    warnings.append(_('{0:04X}/G{1}: kein Hash ({2})').format(fid, gen, e))
                 try:
                     data = self.read_ef()
                 except (BadResponse, TransmitError):
@@ -356,7 +358,7 @@ class CardSession:
                 except CardError as e:
                     if fid in MANDATORY:
                         raise
-                    warnings.append(f"EF {fid:04X}/G{gen} übersprungen ({e})")
+                    warnings.append(_('EF {0:04X}/G{1} übersprungen ({2})').format(fid, gen, e))
                     continue
                 tlv(fid, appendix, data)
                 files.append(f"{fid:04X}/G{gen}")
@@ -365,7 +367,7 @@ class CardSession:
                         sig = self.compute_signature(gen)
                         tlv(fid, appendix + 1, sig)
                     except CardError as e:
-                        warnings.append(f"{fid:04X}/G{gen}: keine Signatur ({e})")
+                        warnings.append(_('{0:04X}/G{1}: keine Signatur ({2})').format(fid, gen, e))
 
         result = DownloadResult(bytes(out), generation, files, warnings)
         result.timestamp = datetime.now(timezone.utc).replace(microsecond=0)
@@ -383,7 +385,7 @@ class CardSession:
             key = f"G{gen}"
             try:
                 if not self.select_aid(aid):
-                    res[key] = "Anwendung nicht gefunden"
+                    res[key] = _("Anwendung nicht gefunden")
                     continue
                 self.select_ef(0x050E)
                 self.update_binary(0, value)
@@ -410,16 +412,16 @@ def wait_for_card(reader_name: str | None, timeout: float = 30.0) -> bool:
 # ---------------------------------------------------------------------------
 # Reader status and quick card check (menu "Kartenleser")
 PCSC_HINTS = {
-    0x8010000B: "Der Kartenleser wird gerade von einem anderen Programm benutzt (z. B. GloboFleet in der "
-                "Windows-VM oder ein zweites TuxoTacho-Fenster). Bitte dort schließen und erneut versuchen.",
-    0x8010000C: "Keine Karte im Leser. Bitte die Fahrerkarte einstecken.",
-    0x80100069: "Die Karte wurde während des Lesens gezogen. Bitte neu stecken und erneut auslesen.",
-    0x80100066: "Die Karte antwortet nicht. Bitte Karte ziehen, Chip prüfen und neu stecken.",
-    0x80100067: "Die Karte ist ohne Strom. Bitte Karte ziehen und neu stecken.",
-    0x80100017: "Der Kartenleser ist nicht bereit. Meist ist keine Karte gesteckt, die Karte sitzt nicht richtig "
+    0x8010000B: _("Der Kartenleser wird gerade von einem anderen Programm benutzt (z. B. GloboFleet in der "
+                "Windows-VM oder ein zweites TuxoTacho-Fenster). Bitte dort schließen und erneut versuchen."),
+    0x8010000C: _("Keine Karte im Leser. Bitte die Fahrerkarte einstecken."),
+    0x80100069: _("Die Karte wurde während des Lesens gezogen. Bitte neu stecken und erneut auslesen."),
+    0x80100066: _("Die Karte antwortet nicht. Bitte Karte ziehen, Chip prüfen und neu stecken."),
+    0x80100067: _("Die Karte ist ohne Strom. Bitte Karte ziehen und neu stecken."),
+    0x80100017: _("Der Kartenleser ist nicht bereit. Meist ist keine Karte gesteckt, die Karte sitzt nicht richtig "
                 "oder der Leser ist gerade an die Windows-VM durchgereicht. Bitte Karte ziehen und neu stecken. "
                 "Hilft das nicht: Leser kurz abziehen und wieder anstecken oder "
-                "„sudo systemctl restart pcscd“ ausführen.",
+                "„sudo systemctl restart pcscd“ ausführen."),
 }
 
 
@@ -448,11 +450,11 @@ def friendly_error(exc) -> str:
     if code is not None and (code & 0xFFFFFFFF) in PCSC_HINTS:
         hint = PCSC_HINTS[code & 0xFFFFFFFF]
         if (code & 0xFFFFFFFF) in (0x80100017, 0x8010000B) and vm_running():
-            hint = ("Eine virtuelle Maschine (KVM/QEMU) läuft gerade. Ist der Kartenleser dort als USB-Gerät "
+            hint = (_("Eine virtuelle Maschine (KVM/QEMU) läuft gerade. Ist der Kartenleser dort als USB-Gerät "
                     "eingetragen, gehört er der VM und Linux kann ihn nicht benutzen. Bitte den USB-Eintrag in "
-                    "der VM entfernen oder die VM herunterfahren. ") + hint
-        return f"{hint} (Code 0x{code & 0xFFFFFFFF:08X})"
-    return f"Karte nicht lesbar ({text})"
+                    "der VM entfernen oder die VM herunterfahren. ")) + hint
+        return _('{0} (Code 0x{1:08X})').format(hint, code & 0xFFFFFFFF)
+    return _('Karte nicht lesbar ({0})').format(text)
 
 
 def reader_states() -> dict[str, bool]:
@@ -462,10 +464,10 @@ def reader_states() -> dict[str, bool]:
                                      SCardGetStatusChange, SCARD_SCOPE_USER, SCARD_STATE_UNAWARE,
                                      SCARD_STATE_PRESENT, SCARD_S_SUCCESS)
     except ImportError as e:  # pragma: no cover
-        raise CardError("pyscard ist nicht installiert (Paket python3-pyscard)") from e
+        raise CardError(_("pyscard ist nicht installiert (Paket python3-pyscard)")) from e
     hr, ctx = SCardEstablishContext(SCARD_SCOPE_USER)
     if hr != SCARD_S_SUCCESS:
-        raise CardError("PC/SC-Dienst nicht erreichbar. Läuft pcscd?")
+        raise CardError(_("PC/SC-Dienst nicht erreichbar. Läuft pcscd?"))
     try:
         hr, names = SCardListReaders(ctx, [])
         if hr != SCARD_S_SUCCESS or not names:
@@ -490,7 +492,7 @@ def quick_check(reader_name: str | None, connection=None) -> dict:
             info["generation"] = 2
         if not s.select_aid(AID_G1):
             if info["generation"] is None:
-                info["error"] = "Keine Fahrtenschreiberkarte (keine Tachograph-Anwendung)"
+                info["error"] = _("Keine Fahrtenschreiberkarte (keine Tachograph-Anwendung)")
                 return info
         else:
             info["generation"] = info["generation"] or 1

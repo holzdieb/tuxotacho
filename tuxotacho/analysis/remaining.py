@@ -3,6 +3,8 @@
 """Remaining driving and working times at a given moment (forecast for the driver)."""
 from __future__ import annotations
 
+from ..i18n import _
+
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -106,19 +108,19 @@ def remaining_times(an: Analysis, at: datetime, st: Settings, tz) -> list[Remain
     weeks = max(1, ((mon - start17).days // 7) + 1)
     avg_work = _sum(segs, {DRIVE, WORK}, start17, at) // weeks
 
-    vo, rl = "VO 561/2006", "Richtlinie 2002/15/EG"
+    vo, rl = _("VO 561/2006"), _("Richtlinie 2002/15/EG")
     return [
-        Remaining("Tägliche Lenkzeit", vo, _sum(segs, {DRIVE}, daily_end, at), day_allowed),
-        Remaining("Lenkzeit ohne Unterbrechung", vo, _sum(segs, {DRIVE}, reset, at), 4 * H + 30),
-        Remaining("Zeit bis zur nächsten Tagesruhezeit (allein fahrend)", vo,
+        Remaining(_("Tägliche Lenkzeit"), vo, _sum(segs, {DRIVE}, daily_end, at), day_allowed),
+        Remaining(_("Lenkzeit ohne Unterbrechung"), vo, _sum(segs, {DRIVE}, reset, at), 4 * H + 30),
+        Remaining(_("Zeit bis zur nächsten Tagesruhezeit (allein fahrend)"), vo,
                   int((at - daily_end).total_seconds() // 60), 15 * H),
-        Remaining("Arbeitszeit ohne Unterbrechung", rl, _sum(segs, {DRIVE, WORK}, work_reset, at), 6 * H),
-        Remaining("Tägliche Arbeitszeit bei Nachtarbeit", rl, shift_work if night else 0, 10 * H),
-        Remaining("Wöchentliche Arbeitszeit", rl, week_work, 60 * H),
-        Remaining("Wöchentliche Lenkzeit", vo, week_drive, 56 * H),
-        Remaining("Durchschnittliche wöchentliche Arbeitszeit (4 Monate)", rl, avg_work, 48 * H),
-        Remaining("Lenkzeit in der Doppelwoche", vo, week_drive + prev_drive, 90 * H),
-        Remaining("Zeit bis zur nächsten Wochenruhezeit", vo,
+        Remaining(_("Arbeitszeit ohne Unterbrechung"), rl, _sum(segs, {DRIVE, WORK}, work_reset, at), 6 * H),
+        Remaining(_("Tägliche Arbeitszeit bei Nachtarbeit"), rl, shift_work if night else 0, 10 * H),
+        Remaining(_("Wöchentliche Arbeitszeit"), rl, week_work, 60 * H),
+        Remaining(_("Wöchentliche Lenkzeit"), vo, week_drive, 56 * H),
+        Remaining(_("Durchschnittliche wöchentliche Arbeitszeit (4 Monate)"), rl, avg_work, 48 * H),
+        Remaining(_("Lenkzeit in der Doppelwoche"), vo, week_drive + prev_drive, 90 * H),
+        Remaining(_("Zeit bis zur nächsten Wochenruhezeit"), vo,
                   int((at - weekly_end).total_seconds() // 60), weekly_limit),
     ]
 

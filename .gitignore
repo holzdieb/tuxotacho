@@ -22,3 +22,6 @@ venv/
 Archiv/
 Weitergabe/
 .update*.tar.gz
+
+# Demo-Datei mit Fantasiedaten darf rein
+!examples/*.ddd

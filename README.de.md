@@ -1,0 +1,90 @@
+# TuxoTacho
+
+*[English version](README.md)*
+
+> **Beta-Version** – die Auswertung ist nicht amtlich geprüft, keine Gewähr. Hinweise für Tester: [TESTEN.md](TESTEN.md). Fehlerprotokoll: `~/.cache/tuxotacho/fehler.log` (Hilfe › Fehlerprotokoll öffnen).
+
+Fahrerkarten und Fahrtenschreiber unter Linux auslesen, archivieren und auswerten.
+
+![Übersicht](docs/screenshots/de/01-uebersicht.png)
+
+Weitere Bilder in [docs/screenshots/de](docs/screenshots/de). Zum Ausprobieren ohne eigene Karte liegt eine
+Demo-Fahrerkarte mit Fantasiedaten („Mustermann, Max“) in [examples/](examples/).
+
+## Sprache
+
+Die Oberfläche gibt es auf Deutsch und Englisch. Standard ist die Sprache des Desktops; umstellen
+unter *Extras › Einstellungen › Sprache / Language* (wirkt nach einem Neustart) oder einmalig mit
+`TUXOTACHO_LANG=en tuxotacho`.
+
+## Funktionen
+
+- **Fahrerkarte auslesen** mit jedem PC/SC-Kartenleser (USB-CCID). Unterstützt sind Karten der
+  1. Generation, der 2. Generation (Smart-Tacho 1) und der 2. Generation Version 2 (Smart-Tacho 2).
+  Alle Dateien werden mit den Signaturen der Karte als normgerechte `.DDD` gespeichert
+  (Anhang 1C, Anlage 7, Kap. 3).
+- **Download-Vermerk auf der Karte**: Nach dem Auslesen wird Datum und Uhrzeit in die Datei
+  `Card_Download` (LastCardDownload) geschrieben, wie es DDP_035 vorsieht. Abschaltbar.
+- **Fahrtenschreiber-Dateien** (Massenspeicher) aller Hersteller lesen: Continental VDO DTCO,
+  Stoneridge SE5000, Actia, Intellic usw., alle Generationen. Die Dateien kommen z. B. vom
+  Download-Key oder aus der Telematik.
+- **Alle Daten anzeigen**: Inhaber, Karte, Führerschein, Tätigkeiten, Ereignisse, Störungen,
+  Fahrzeuge, Orte, Kontrollen, GNSS-Positionen, Grenzübertritte, Be-/Entladungen; beim
+  Fahrtenschreiber Kartenvorgänge, Ereignisse, Störungen, Kalibrierungen, Geschwindigkeit.
+- **Auswertung nach VO (EG) 561/2006** (Stand Mobilitätspaket 2020/1054):
+  Lenkzeitunterbrechung (4:30 h, 45 bzw. 15 + 30 min), Tageslenkzeit (9 h, 2× 10 h),
+  Wochen- und Doppelwochenlenkzeit (56 h / 90 h), tägliche Ruhezeit (11 h, reduziert 9 h,
+  max. 3×, geteilt 3 + 9 h, 24-h-Zeitraum, Mehrfahrerbetrieb 9 h in 30 h),
+  Fähre/Zug, Out of scope, wöchentliche Ruhezeit (45 h / 24 h, 6×24-h-Regel,
+  zwei Wochen, Ausgleich bis Ende der dritten Folgewoche).
+  Einstufung als MSI / VSI / SI / MI nach Anhang III RL 2006/22/EG.
+- **Arbeitszeitgesetz** (§§ 3, 4, 21a ArbZG) für angestellte Fahrer.
+- **Menü Kartenleser**: Leser auswählen, Leser testen und Karte prüfen (nur lesen), Status in der Statusleiste, Karte wird beim Stecken automatisch erkannt (Leiste oben mit Name, Fälligkeit und „Jetzt auslesen“), optional sofort auslesen.
+- **Archiv** mit Fristen: Fahrerkarte alle 28 Tage, Fahrzeug alle 90 Tage.
+- **Berichte** als PDF oder HTML.
+
+## Installation (alle gängigen Distributionen)
+
+```bash
+./install.sh
+```
+
+Das Skript erkennt den Paketmanager (apt, dnf, zypper, pacman, apk, xbps) und installiert den
+Kartenleser-Dienst `pcscd`, den CCID-Treiber und `pyscard` – wo die Distribution kein fertiges
+pyscard-Paket hat, wird es automatisch gebaut. `pcscd` wird über systemd, OpenRC bzw. runit
+gestartet. Das Programm selbst landet ohne root in `~/.local/share/tuxotacho`. Danach steht
+**TuxoTacho** im Startmenü unter *Büro*; auf Wunsch kommt ein Starter auf den Schreibtisch.
+
+Getestet: Linux Mint / Ubuntu. Fedora, openSUSE, Arch, Alpine und Void sind vorgesehen.
+
+Kartenleser testen: `pcsc_scan` (Karte stecken, die ATR muss erscheinen).
+
+## Kommandozeile
+
+```bash
+tuxotacho-cli readers                 # Kartenleser auflisten
+tuxotacho-cli read -o ~/Downloads     # Karte auslesen (+ Download-Vermerk)
+tuxotacho-cli read --no-mark          # ohne Vermerk auf der Karte
+tuxotacho-cli info datei.ddd          # Kurzinfo
+tuxotacho-cli analyse datei.ddd       # Verstöße
+tuxotacho-cli report datei.ddd        # HTML-Bericht
+tuxotacho-cli json datei.ddd          # alle Daten als JSON
+```
+
+Archiv: `~/TuxoTacho/Archiv` (änderbar in den Einstellungen oder über `TUXOTACHO_ARCHIVE`).
+
+## Hinweise
+
+- Berechnet wird in UTC wie im Fahrtenschreiber, angezeigt in der eingestellten Zeitzone.
+- Zeiten ohne Daten (Karte nicht gesteckt, kein Nachtrag) gelten standardmäßig als Ruhezeit.
+- Die Prüfung der Signaturen gegen die europäischen Wurzelzertifikate ist noch nicht eingebaut.
+- Das Programm ist eine Hilfe und ersetzt keine rechtliche Prüfung.
+
+## Copyright und Lizenz
+
+© 2026 Christian Rumpf
+
+TuxoTacho ist freie Software: Sie darf unter den Bedingungen der GNU General Public License,
+Version 3 oder (nach Wahl) jeder neueren Version, weitergegeben und verändert werden (siehe `LICENSE`).
+Das Programm wird ohne jede Gewährleistung bereitgestellt. Als Nachschlagewerk dienten die Verordnungen (EU) 2016/799 und
+(EWG) 3821/85 Anhang 1B sowie die Projekte readesm und tachoparser.

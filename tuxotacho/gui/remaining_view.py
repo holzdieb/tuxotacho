@@ -3,6 +3,8 @@
 """Tab "Restzeiten": measured, allowed and remaining times at a chosen moment."""
 from __future__ import annotations
 
+from ..i18n import _
+
 from datetime import datetime, timedelta
 
 from PySide6.QtCore import Qt, QDateTime, QRectF, QPointF
@@ -59,22 +61,22 @@ class RemainingPanel(QWidget):
         self.edit = QDateTimeEdit()
         self.edit.setDisplayFormat("dd.MM.yyyy HH:mm")
         self.edit.setCalendarPopup(True)
-        steps = (("◀◀", -24 * 60, "1 Tag zurück"), ("◀", -60, "1 Stunde zurück"),
-                 ("▶", 60, "1 Stunde vor"), ("▶▶", 24 * 60, "1 Tag vor"))
-        nav.addWidget(QLabel("<b>Zeitpunkt der Prognose:</b>"))
+        steps = (("◀◀", -24 * 60, _("1 Tag zurück")), ("◀", -60, _("1 Stunde zurück")),
+                 ("▶", 60, _("1 Stunde vor")), ("▶▶", 24 * 60, _("1 Tag vor")))
+        nav.addWidget(QLabel(_("<b>Zeitpunkt der Prognose:</b>")))
         for text, mins, tip in steps[:2]:
             b = QPushButton(text)
             b.setToolTip(tip)
-            b.clicked.connect(lambda _=False, m=mins: self.shift(m))
+            b.clicked.connect(lambda _c=False, m=mins: self.shift(m))
             nav.addWidget(b)
         nav.addWidget(self.edit)
         for text, mins, tip in steps[2:]:
             b = QPushButton(text)
             b.setToolTip(tip)
-            b.clicked.connect(lambda _=False, m=mins: self.shift(m))
+            b.clicked.connect(lambda _c=False, m=mins: self.shift(m))
             nav.addWidget(b)
-        end_b = QPushButton("Letzte Tätigkeit")
-        end_b.setToolTip("Ende der letzten aufgezeichneten Tätigkeit")
+        end_b = QPushButton(_("Letzte Tätigkeit"))
+        end_b.setToolTip(_("Ende der letzten aufgezeichneten Tätigkeit"))
         end_b.clicked.connect(self.to_end)
         nav.addWidget(end_b)
         nav.addStretch(1)
@@ -83,12 +85,12 @@ class RemainingPanel(QWidget):
         self.body.setWidgetResizable(True)
         self.body.setFrameShape(QFrame.NoFrame)
         lay.addWidget(self.body, 1)
-        note = QLabel("Prognose aus den Kartendaten bis zum gewählten Zeitpunkt. Wochen beginnen Montag 00:00 UTC "
-                      "wie im Fahrtenschreiber; der 4-Monats-Schnitt zählt nur Wochen, die in den Daten liegen.")
+        note = QLabel(_("Prognose aus den Kartendaten bis zum gewählten Zeitpunkt. Wochen beginnen Montag 00:00 UTC "
+                      "wie im Fahrtenschreiber; der 4-Monats-Schnitt zählt nur Wochen, die in den Daten liegen."))
         note.setWordWrap(True)
         note.setStyleSheet("color: palette(placeholder-text);")
         lay.addWidget(note)
-        self.edit.dateTimeChanged.connect(lambda *_: self.update_rows())
+        self.edit.dateTimeChanged.connect(lambda *_a: self.update_rows())
         self.to_end()
 
     def moment(self) -> datetime:
@@ -111,12 +113,12 @@ class RemainingPanel(QWidget):
         w = QWidget()
         g = QGridLayout(w)
         g.setVerticalSpacing(2)
-        for c, h in enumerate(("Prognose", "gemessen", "erlaubt", "verbleibend")):
+        for c, h in enumerate((_("Prognose"), _("gemessen"), _("erlaubt"), _("verbleibend"))):
             lab = QLabel(f"<b>{h}</b>")
             g.addWidget(lab, 0, c, Qt.AlignLeft if c == 0 else Qt.AlignRight)
         r = 1
         for x in rows:
-            name = QLabel(f"{x.label} <span style='color:gray'>[{x.legal}]</span>")
+            name = QLabel(_("{0} <span style='color:gray'>[{1}]</span>").format(x.label, x.legal))
             g.addWidget(name, r, 0)
             for c, val in enumerate((x.measured, x.allowed, x.left), start=1):
                 lab = QLabel(fmt_h(val))
@@ -132,5 +134,5 @@ class RemainingPanel(QWidget):
         g.setColumnStretch(0, 1)
         g.setRowStretch(r, 1)
         if not rows:
-            g.addWidget(QLabel("Keine Daten bis zu diesem Zeitpunkt."), 1, 0)
+            g.addWidget(QLabel(_("Keine Daten bis zu diesem Zeitpunkt.")), 1, 0)
         self.body.setWidget(w)
