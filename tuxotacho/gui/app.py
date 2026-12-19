@@ -999,7 +999,11 @@ class ReadCardDialog(QDialog):
         try:
             rs = list_readers()
         except CardError as e:
-            self.status.setText(_("<span style='color:#c0392b'>{0}</span><br>Installieren: <code>sudo apt install pcscd pcsc-tools</code>").format(e))
+            if sys.platform == "win32":
+                self.status.setText(_("<span style='color:#c0392b'>{0}</span><br>Bitte den Treiber des Kartenlesers "
+                                      "installieren und den Windows-Dienst „Smartcard“ prüfen.").format(e))
+            else:
+                self.status.setText(_("<span style='color:#c0392b'>{0}</span><br>Installieren: <code>sudo apt install pcscd pcsc-tools</code>").format(e))
             rs = []
         for r in rs:
             self.readers.addItem(r)
@@ -1473,7 +1477,11 @@ class MainWindow(QMainWindow):
         self.docs.currentChanged.connect(lambda *_a: self.update_side_info())
         self.welcome = QTextBrowser()
         self.welcome.setOpenExternalLinks(True)
-        self.welcome.setHtml(WELCOME)
+        text = WELCOME
+        if sys.platform == "win32":   # the pcscd hint is for Linux only
+            import re
+            text = re.sub(r"<p style='color:gray'>.*?</p>", "", text, flags=re.S)
+        self.welcome.setHtml(text)
         self.docs.addTab(self.welcome, _("Start"))
         split = QSplitter()
         self.side_info = QScrollArea()
@@ -1616,7 +1624,8 @@ class MainWindow(QMainWindow):
             else:
                 txt, col, state = _('○ {0}: keine Karte').format(name), "#7f8c8d", (name, False)
         except CardError:
-            txt, col, state = _("PC/SC-Dienst nicht erreichbar"), "#c0392b", ("pcsc",)
+            txt = _("Kein Kartenleser") if sys.platform == "win32" else _("PC/SC-Dienst nicht erreichbar")
+            col, state = "#c0392b", ("pcsc",)
         except Exception as e:
             txt, col, state = _('Kartenleser: {0}').format(e), "#c0392b", ("err",)
         self.reader_label.setText(_("<span style='color:{0}'>{1}</span>").format(col, txt))
@@ -1698,6 +1707,15 @@ class MainWindow(QMainWindow):
         self.poll_reader()
 
     def reader_help(self):
+        if sys.platform == "win32":
+            QMessageBox.information(self, _("Kartenleser einrichten"), _(
+                "TuxoTacho spricht jeden Kartenleser über die Windows-Smartcard-Schnittstelle an "
+                "(z. B. Identiv/SCM uTrust 2700 R, Reiner SCT, Omnikey).\n\n"
+                "1. Leser anschließen; Windows installiert den Treiber meist selbst, sonst den Treiber des "
+                "Herstellers installieren.\n"
+                "2. Der Windows-Dienst „Smartcard“ (SCardSvr) muss laufen.\n"
+                "3. Kartenleser › Kartenleser testen: Karte stecken, die ATR muss erscheinen."))
+            return
         QMessageBox.information(self, _("Kartenleser einrichten"), (
             _("TuxoTacho spricht jeden CCID-Kartenleser über PC/SC an (z. B. Identiv/SCM uTrust 2700 R, "
             "Reiner SCT, Omnikey).\n\n"
@@ -2042,7 +2060,8 @@ class MainWindow(QMainWindow):
                 "danach startet TuxoTacho neu.")
         how = {"source": _("Die neuen Programmdateien werden in den Programmordner entpackt, danach startet TuxoTacho neu."),
                "appimage": _("Das neue AppImage ersetzt das alte, danach startet TuxoTacho neu."),
-               "deb": pkg, "rpm": pkg}.get(
+               "deb": pkg, "rpm": pkg,
+               "windows": _("Das Windows-Setup wird heruntergeladen und installiert, danach startet TuxoTacho neu.")}.get(
             updater.install_mode(), _("Das .deb-Paket wird heruntergeladen und mit der Paketverwaltung geöffnet."))
         box.setText(_("<b>TuxoTacho {0} ist verfügbar</b> (installiert: {1}).<br><br>{2}<br><br>"
                       "<a href='{3}'>Was ist neu?</a>").format(rel.version, __version__, how, rel.page))
@@ -2065,8 +2084,9 @@ class MainWindow(QMainWindow):
         if err:
             QMessageBox.warning(self, _("Aktualisierung"), _("Das Update ist fehlgeschlagen:\n{0}").format(err))
             return
-        if updater.install_mode() != "system":
-            self.restart_after_update(rel.version)
+        mode = updater.install_mode()
+        if mode != "system":
+            self.restart_after_update(rel.version, result if mode == "windows" else None)
         else:
             from PySide6.QtGui import QDesktopServices
             from PySide6.QtCore import QUrl
@@ -2075,12 +2095,20 @@ class MainWindow(QMainWindow):
                                     _("Das Paket wurde heruntergeladen:\n{0}\n\nBitte in der Paketverwaltung installieren "
                                       "und TuxoTacho danach neu starten.").format(result))
 
-    def restart_after_update(self, version: str):
+    def restart_after_update(self, version: str, setup=None):
         """Start the new version as soon as this process has ended, then quit."""
         from PySide6.QtCore import QProcess
         self.cfg["updated_to"] = version
         archive.save_config(self.cfg)
         self.statusBar().showMessage(_("TuxoTacho {0} ist installiert, Neustart …").format(version))
+        if sys.platform == "win32":
+            if setup:
+                # the setup waits for this program to end, installs silently and starts the new version
+                QProcess.startDetached(str(setup), ["/S", "/UPDATE"])
+            else:
+                QProcess.startDetached(sys.executable, ["-m", "tuxotacho"])
+            QApplication.instance().quit()
+            return
         if os.environ.get("APPIMAGE"):
             cmd = [os.environ["APPIMAGE"]]
         elif os.access(sys.argv[0], os.X_OK) and not sys.argv[0].endswith(".py"):
@@ -2111,7 +2139,7 @@ def write_pdf(html: str, path: str):
 
 WELCOME = _("""
 <h2 style='color:#0b7a75'>Willkommen bei TuxoTacho</h2>
-<p>Fahrerkarten und Massenspeicher von Fahrtenschreibern auslesen, archivieren und auswerten – unter Linux.</p>
+<p>Fahrerkarten und Massenspeicher von Fahrtenschreibern auslesen, archivieren und auswerten.</p>
 <ul>
 <li><b>Fahrerkarte auslesen</b> (Strg+K): Kartenleser anschließen, Karte stecken. Die Daten werden mit Signaturen
 als .DDD gespeichert und – wenn gewünscht – der Download-Vermerk auf die Karte geschrieben.</li>
@@ -2152,6 +2180,12 @@ def run(argv=None) -> int:
     from PySide6.QtCore import qInstallMessageHandler
     from ..errorlog import qt_message
     qInstallMessageHandler(qt_message)
+    if sys.platform == "win32":
+        try:   # own taskbar entry and icon instead of pythonw's
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("TuxoTacho")
+        except (AttributeError, OSError):
+            pass
     app = QApplication(argv or sys.argv)
     app.setApplicationName("TuxoTacho")
     app.setDesktopFileName("tuxotacho")

@@ -18,9 +18,8 @@ log = logging.getLogger("tuxotacho")
 
 
 def log_dir() -> Path:
-    p = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "tuxotacho"
-    p.mkdir(parents=True, exist_ok=True)
-    return p
+    from .paths import cache_dir
+    return cache_dir()
 
 
 def log_file() -> Path:

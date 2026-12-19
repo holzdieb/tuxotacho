@@ -60,6 +60,14 @@ The user interface is available in German and English. By default it follows the
 
 ## Installation
 
+### Windows
+
+`TuxoTacho-<version>-setup.exe` from the release installs TuxoTacho for the current user (no administrator
+rights needed) with start menu entry, desktop icon and `.ddd` file association. Card readers work through the
+Windows smart card service; most readers need no extra driver. Settings and logs are in `%APPDATA%\TuxoTacho`
+and `%LOCALAPPDATA%\TuxoTacho`, the archive in `%USERPROFILE%\TuxoTacho`. Updates install themselves.
+Building the setup on Linux: `packaging/build-windows.sh` (needs `nsis`, no Wine).
+
 ### Debian, Ubuntu, Linux Mint: .deb package
 
 ```bash

@@ -7,6 +7,7 @@ from .i18n import _
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -17,6 +18,8 @@ from .parsers import load_file, CardFile, VuFile
 def migrate_from_tacholinux() -> list[str]:
     """One-time takeover of data from the old program name TachoLinux (nothing is deleted)."""
     done = []
+    if sys.platform == "win32":
+        return done
     home = Path.home()
     cfg_root = Path(os.environ.get("XDG_CONFIG_HOME", home / ".config"))
     cache_root = Path(os.environ.get("XDG_CACHE_HOME", home / ".cache"))
@@ -52,9 +55,8 @@ def base_dir() -> Path:
 
 
 def config_path() -> Path:
-    p = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "tuxotacho"
-    p.mkdir(parents=True, exist_ok=True)
-    return p / "settings.json"
+    from .paths import config_dir
+    return config_dir() / "settings.json"
 
 
 def load_config() -> dict:

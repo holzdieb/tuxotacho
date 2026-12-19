@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from ..i18n import _
 
+import sys
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -49,11 +50,8 @@ class BadResponse(CardError):
 
 
 def log_path():
-    import os
-    from pathlib import Path
-    p = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "tuxotacho"
-    p.mkdir(parents=True, exist_ok=True)
-    return p / "kartenleser.log"
+    from ..paths import cache_dir
+    return cache_dir() / "kartenleser.log"
 
 
 def write_log(lines: list[str]):
@@ -73,7 +71,9 @@ def list_readers() -> list[str]:
     try:
         return [str(r) for r in readers()]
     except Exception as e:  # pcscd not running
-        raise CardError(_('PC/SC-Dienst nicht erreichbar ({0}). Läuft pcscd?').format(e)) from e
+        raise CardError(_('PC/SC-Dienst nicht erreichbar ({0}). Läuft pcscd?').format(e)
+                        if sys.platform != "win32" else
+                        _('Smartcard-Dienst nicht erreichbar ({0}).').format(e)) from e
 
 
 @dataclass

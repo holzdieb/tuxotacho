@@ -333,10 +333,12 @@ def test_update_assets_and_package_commands(monkeypatch):
     rels = [{"tag_name": "v9.9.9", "html_url": "x", "body": "", "assets": [
         {"name": "tuxotacho_9.9.9_amd64.deb", "browser_download_url": "https://h/a.deb"},
         {"name": "tuxotacho-9.9.9-1.x86_64.rpm", "browser_download_url": "https://h/a.rpm"},
-        {"name": "TuxoTacho-9.9.9-x86_64.AppImage", "browser_download_url": "https://h/a.AppImage"}]}]
+        {"name": "TuxoTacho-9.9.9-x86_64.AppImage", "browser_download_url": "https://h/a.AppImage"},
+        {"name": "TuxoTacho-9.9.9-setup.exe", "browser_download_url": "https://h/s.exe"}]}]
     monkeypatch.setattr(updater, "_get", lambda url: json.dumps(rels).encode())
     rel = updater.latest_release()
     assert (rel.deb_url, rel.rpm_url, rel.appimage_url) == ("https://h/a.deb", "https://h/a.rpm", "https://h/a.AppImage")
+    assert rel.exe_url == "https://h/s.exe"
     monkeypatch.setattr(updater.shutil, "which", lambda name: name in ("zypper",))
     assert updater.package_command("rpm", Path("/t/p.rpm"))[:3] == ["zypper", "--non-interactive", "install"]
     monkeypatch.setattr(updater.shutil, "which", lambda name: name in ("apt-get", "dnf"))

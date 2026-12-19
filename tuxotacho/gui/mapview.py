@@ -103,7 +103,8 @@ def points_from_vu(vu) -> list[MapPoint]:
 
 
 def cache_dir() -> Path:
-    p = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "tuxotacho" / "tiles"
+    from ..paths import cache_dir as base
+    p = base() / "tiles"
     p.mkdir(parents=True, exist_ok=True)
     return p
 

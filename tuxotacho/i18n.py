@@ -19,7 +19,8 @@ def _configured() -> str:
     env = os.environ.get("TUXOTACHO_LANG")
     if env:
         return env
-    cfg = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "tuxotacho" / "settings.json"
+    from .paths import config_dir
+    cfg = config_dir() / "settings.json"
     try:
         return json.loads(cfg.read_text()).get("language", "auto")
     except (OSError, ValueError, AttributeError):

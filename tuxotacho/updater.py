@@ -8,6 +8,8 @@ Kinds of installation:
 - "deb" / "rpm": installed from the package. The package of the release is downloaded and
   installed with apt/dnf/zypper through pkexec (the desktop asks for the password).
 - "appimage": the AppImage file is replaced by the new one.
+- "windows": the frozen Windows build; the setup.exe of the release is downloaded and run
+  silently, it closes the old program and starts the new one.
 - "system": anything else; the .deb is only downloaded and opened.
 After every successful update the program restarts itself.
 """
@@ -48,6 +50,7 @@ class Release:
     notes: str = ""
     appimage_url: str = ""
     rpm_url: str = ""
+    exe_url: str = ""
 
 
 def parse_version(v: str) -> tuple:
@@ -96,7 +99,7 @@ def latest_release() -> Release | None:
                                   if a.get("name", "").endswith(ext)), "")
         found.append(Release(tag.lstrip("v"), tag, r.get("html_url", ""),
                              f"{SERVER}/{REPO}/archive/{tag}.tar.gz", asset(".deb"), r.get("body", ""),
-                             asset(".AppImage"), asset(".rpm")))
+                             asset(".AppImage"), asset(".rpm"), asset("-setup.exe")))
     if not found:
         try:
             tags = json.loads(_get(f"{api}/tags?limit=50"))
@@ -119,7 +122,7 @@ def newer(rel: Release | None) -> bool:
 def source_dir() -> Path | None:
     """Folder of an editable/source installation that we may overwrite, else None."""
     root = Path(__file__).resolve().parent.parent
-    if (root / "pyproject.toml").is_file() and (root / "install.sh").is_file() and os.access(root, os.W_OK):
+    if (root / "pyproject.toml").is_file() and os.access(root, os.W_OK):
         return root
     return None
 
@@ -140,7 +143,17 @@ def package_type() -> str:
     return ""
 
 
+def windows_install_dir() -> Path | None:
+    """Folder of the Windows setup installation (TuxoTacho.exe next to the bundled Python)."""
+    import sys
+    root = Path(sys.prefix).resolve().parent
+    return root if (root / "TuxoTacho.exe").is_file() else None
+
+
 def install_mode() -> str:
+    import sys
+    if sys.platform == "win32":
+        return "windows" if windows_install_dir() else "source"
     if os.environ.get("APPIMAGE"):
         return "appimage"
     if source_dir() is not None:
@@ -255,4 +268,8 @@ def install(rel: Release) -> Path:
         return install_source(rel)
     if mode in ("deb", "rpm"):
         return install_package(rel, mode)
+    if mode == "windows":
+        if not rel.exe_url:
+            raise UpdateError(_("Zu dieser Version gibt es kein Windows-Setup."))
+        return _download(rel.exe_url)
     return download_deb(rel)

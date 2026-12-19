@@ -51,6 +51,14 @@ unter *Extras › Einstellungen › Sprache / Language* (wirkt nach einem Neusta
 
 ## Installation
 
+### Windows
+
+`TuxoTacho-<version>-setup.exe` aus dem Release installiert TuxoTacho für den angemeldeten Benutzer (ohne
+Administratorrechte) mit Startmenü-Eintrag, Desktop-Symbol und Verknüpfung für `.ddd`-Dateien. Kartenleser laufen
+über den Windows-Smartcard-Dienst, meist ohne zusätzlichen Treiber. Einstellungen und Protokolle liegen in
+`%APPDATA%\TuxoTacho` und `%LOCALAPPDATA%\TuxoTacho`, das Archiv in `%USERPROFILE%\TuxoTacho`. Updates installieren
+sich selbst. Das Setup wird unter Linux gebaut: `packaging/build-windows.sh` (braucht `nsis`, kein Wine).
+
 ### Debian, Ubuntu, Linux Mint: .deb-Paket
 
 ```bash
