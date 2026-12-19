@@ -879,5 +879,7 @@
  "pkexec fehlt – das Paket kann nicht automatisch installiert werden.": "pkexec is missing – the package cannot be installed automatically.",
  "Installation nicht möglich: {0}": "Installation not possible: {0}",
  "Installation abgebrochen (keine Berechtigung erteilt).": "Installation cancelled (no permission given).",
- "Installation fehlgeschlagen:\n{0}\n\nDas Paket liegt hier: {1}": "Installation failed:\n{0}\n\nThe package is here: {1}"
+ "Installation fehlgeschlagen:\n{0}\n\nDas Paket liegt hier: {1}": "Installation failed:\n{0}\n\nThe package is here: {1}",
+ "Karte wird noch ausgelesen – bitte warten, bis der Vorgang fertig ist.": "The card is still being read – please wait until it has finished.",
+ "Update läuft bereits …": "Update already running …"
 }

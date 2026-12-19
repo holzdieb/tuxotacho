@@ -1023,16 +1023,16 @@ class ReadCardDialog(QDialog):
             return
         self.go.setEnabled(False)
         self.status.setText(_("Karte wird ausgelesen … Karte bitte nicht ziehen."))
-        self.thread = QThread(self)
+        self._thread = QThread(self)
         self.worker = DownloadWorker(self.readers.currentText() or None, self.mark.isChecked())
-        self.worker.moveToThread(self.thread)
-        self.thread.started.connect(self.worker.run)
+        self.worker.moveToThread(self._thread)
+        self._thread.started.connect(self.worker.run)
         self.worker.progress.connect(self.on_progress)
         self.worker.finished.connect(self.on_done)
         self.worker.failed.connect(self.on_fail)
-        self.worker.finished.connect(self.thread.quit)
-        self.worker.failed.connect(self.thread.quit)
-        self.thread.start()
+        self.worker.finished.connect(self._thread.quit)
+        self.worker.failed.connect(self._thread.quit)
+        self._thread.start()
 
     def on_progress(self, i, n, label):
         self.bar.setMaximum(n)
@@ -1041,11 +1041,29 @@ class ReadCardDialog(QDialog):
 
     def on_done(self, res):
         self.result_data = res
+        self._thread.quit()
+        self._thread.wait(5000)
         self.accept()
 
     def on_fail(self, msg):
         self.status.setText(_("<span style='color:#c0392b'><b>Fehler:</b> {0}</span>").format(msg))
         self.go.setEnabled(True)
+
+    def reject(self):
+        # closing while the card is read would destroy the running thread (Qt aborts)
+        th = getattr(self, "_thread", None)
+        if isinstance(th, QThread) and th.isRunning():
+            self.status.setText(_("Karte wird noch ausgelesen – bitte warten, bis der Vorgang fertig ist."))
+            return
+        super().reject()
+
+    def closeEvent(self, e):
+        th = getattr(self, "_thread", None)
+        if isinstance(th, QThread) and th.isRunning():
+            e.ignore()
+            self.reject()
+            return
+        super().closeEvent(e)
 
 
 class CheckCardDialog(QDialog):
@@ -1618,6 +1636,9 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(300, lambda: self.read_card(reader))
             return
         self.statusBar().showMessage(_("Karte gesteckt, wird erkannt …"), 4000)
+        old = getattr(self, "_qc_thread", None)
+        if old is not None and old.isRunning():
+            old.wait(5000)
         self._qc_thread = QThread(self)
         self._qc_worker = QuickCheckWorker(reader)
         self._qc_worker.moveToThread(self._qc_thread)
@@ -1978,13 +1999,23 @@ class MainWindow(QMainWindow):
             self.update_side_info()
 
     def _run_update_worker(self, worker, slot):
+        # The result has to arrive through a method of this window: PySide runs a lambda
+        # connected to a worker signal in the worker thread, and windows opened there crash.
+        busy = getattr(self, "_upd", None)
+        if busy is not None and busy[0].isRunning():
+            self.statusBar().showMessage(_("Update läuft bereits …"), 5000)
+            return
         th = QThread(self)
         worker.moveToThread(th)
         th.started.connect(worker.run)
-        worker.done.connect(slot)
+        worker.done.connect(self._update_worker_done)
         worker.done.connect(th.quit)
-        self._upd = (th, worker)
+        self._upd = (th, worker, slot)
         th.start()
+
+    def _update_worker_done(self, result, err):
+        slot = self._upd[2]
+        slot(result, err)
 
     def check_updates(self, quiet: bool = False):
         if quiet and not self.cfg.get("update_check", True):
@@ -2017,7 +2048,8 @@ class MainWindow(QMainWindow):
                       "<a href='{3}'>Was ist neu?</a>").format(rel.version, __version__, how, rel.page))
         inst = box.addButton(_("Jetzt aktualisieren"), QMessageBox.AcceptRole)
         skip = box.addButton(_("Diese Version überspringen"), QMessageBox.RejectRole)
-        box.addButton(_("Später"), QMessageBox.RejectRole)
+        later = box.addButton(_("Später"), QMessageBox.RejectRole)
+        box.setEscapeButton(later)
         box.exec()
         if box.clickedButton() is skip:
             self.cfg["update_skip"] = rel.version
@@ -2117,6 +2149,9 @@ def apply_theme(app: QApplication):
 def run(argv=None) -> int:
     migrated = archive.migrate_from_tacholinux()
     setup_errorlog()
+    from PySide6.QtCore import qInstallMessageHandler
+    from ..errorlog import qt_message
+    qInstallMessageHandler(qt_message)
     app = QApplication(argv or sys.argv)
     app.setApplicationName("TuxoTacho")
     app.setDesktopFileName("tuxotacho")
@@ -2144,7 +2179,8 @@ def run(argv=None) -> int:
 
     def gui_hook(etype, value, tb):
         base_hook(etype, value, tb)          # writes fehler.log
-        if issubclass(etype, KeyboardInterrupt):
+        import threading
+        if issubclass(etype, KeyboardInterrupt) or threading.current_thread() is not threading.main_thread():
             return
         QMessageBox.critical(w, "Unerwarteter Fehler",
                              f"{etype.__name__}: {value}\n\nDetails stehen im Fehlerprotokoll:\n{log_file()}")
