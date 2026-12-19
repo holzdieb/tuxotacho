@@ -871,5 +871,13 @@
  "Tag der Arbeit": "Labour Day",
  "Tag der Deutschen Einheit": "German Unity Day",
  "Urlaub": "Vacation",
- "Wochenende": "Weekend"
+ "Wochenende": "Weekend",
+ "Aktualisiert auf TuxoTacho {0}.": "Updated to TuxoTacho {0}.",
+ "TuxoTacho {0} ist installiert, Neustart …": "TuxoTacho {0} is installed, restarting …",
+ "Das Paket wird heruntergeladen und installiert (dazu fragt das System nach dem Passwort), danach startet TuxoTacho neu.": "The package is downloaded and installed (the system asks for your password), then TuxoTacho restarts.",
+ "Zu dieser Version gibt es kein .{0}-Paket.": "There is no .{0} package for this version.",
+ "pkexec fehlt – das Paket kann nicht automatisch installiert werden.": "pkexec is missing – the package cannot be installed automatically.",
+ "Installation nicht möglich: {0}": "Installation not possible: {0}",
+ "Installation abgebrochen (keine Berechtigung erteilt).": "Installation cancelled (no permission given).",
+ "Installation fehlgeschlagen:\n{0}\n\nDas Paket liegt hier: {1}": "Installation failed:\n{0}\n\nThe package is here: {1}"
 }

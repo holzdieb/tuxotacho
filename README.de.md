@@ -47,8 +47,7 @@ unter *Extras › Einstellungen › Sprache / Language* (wirkt nach einem Neusta
   ganze Jahr, ein Monat im Kalender schaltet auf diesen Monat um.
 - **Mindestlohn-Prüfung** (MiLoG: 13,90 €/h in 2026, 14,60 €/h ab 2027): Bruttostundenlohn oder Festgehalt in der
   Seitenleiste eintragen; ein Monat unter dem Mindestlohn wird sofort rot angezeigt.
-- **Updates**: TuxoTacho sucht auf Codeberg nach einer neuen Version (Hilfe › Nach Updates suchen); Installationen
-  per Skript werden direkt aktualisiert, .deb-Installationen bekommen das neue Paket.
+- **Updates**: TuxoTacho sucht bei jedem Start auf Codeberg nach einer neuen Version (auch Hilfe › Nach Updates suchen; abschaltbar in den Einstellungen). Ein Klick installiert sie: Skript-Installationen werden im Programmordner aktualisiert, das AppImage wird ersetzt, .deb/.rpm-Installationen bekommen das neue Paket über apt/dnf/zypper (Passwortabfrage). Danach startet TuxoTacho von selbst neu.
 
 ## Installation
 

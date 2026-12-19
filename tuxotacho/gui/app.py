@@ -1165,12 +1165,8 @@ class UpdateWorker(QObject):
         try:
             if self.install is None:
                 self.done.emit(updater.latest_release(), None)
-            elif updater.install_mode() == "appimage":
-                self.done.emit(updater.install_appimage(self.install), None)
-            elif updater.install_mode() == "source":
-                self.done.emit(updater.install_source(self.install), None)
             else:
-                self.done.emit(updater.download_deb(self.install), None)
+                self.done.emit(updater.install(self.install), None)
         except Exception as e:   # network, disk – shown to the user
             log.warning("Update: %s", e)
             self.done.emit(None, str(e))
@@ -1489,7 +1485,10 @@ class MainWindow(QMainWindow):
         self.refresh_archive()
         self.update_side_info()
         QTimer.singleShot(1500, self.check_archive_expiry)
-        QTimer.singleShot(4000, lambda: self.check_updates(quiet=True))
+        QTimer.singleShot(3000, lambda: self.check_updates(quiet=True))
+        if self.cfg.pop("updated_to", None):
+            archive.save_config(self.cfg)
+            self.statusBar().showMessage(_("Aktualisiert auf TuxoTacho {0}.").format(__version__), 15000)
         self.show_rules_status()
         QTimer.singleShot(0, self.poll_reader)
 
@@ -1988,12 +1987,8 @@ class MainWindow(QMainWindow):
         th.start()
 
     def check_updates(self, quiet: bool = False):
-        if quiet:
-            today = date.today().isoformat()
-            if not self.cfg.get("update_check", True) or self.cfg.get("update_checked") == today:
-                return
-            self.cfg["update_checked"] = today
-            archive.save_config(self.cfg)
+        if quiet and not self.cfg.get("update_check", True):
+            return
         self._run_update_worker(UpdateWorker(), lambda rel, err: self._update_found(rel, err, quiet))
 
     def _update_found(self, rel, err, quiet):
@@ -2012,8 +2007,11 @@ class MainWindow(QMainWindow):
         box = QMessageBox(self)
         box.setWindowTitle(_("Neue Version"))
         box.setTextFormat(Qt.RichText)
+        pkg = _("Das Paket wird heruntergeladen und installiert (dazu fragt das System nach dem Passwort), "
+                "danach startet TuxoTacho neu.")
         how = {"source": _("Die neuen Programmdateien werden in den Programmordner entpackt, danach startet TuxoTacho neu."),
-               "appimage": _("Das neue AppImage ersetzt das alte, danach startet TuxoTacho neu.")}.get(
+               "appimage": _("Das neue AppImage ersetzt das alte, danach startet TuxoTacho neu."),
+               "deb": pkg, "rpm": pkg}.get(
             updater.install_mode(), _("Das .deb-Paket wird heruntergeladen und mit der Paketverwaltung geöffnet."))
         box.setText(_("<b>TuxoTacho {0} ist verfügbar</b> (installiert: {1}).<br><br>{2}<br><br>"
                       "<a href='{3}'>Was ist neu?</a>").format(rel.version, __version__, how, rel.page))
@@ -2035,14 +2033,8 @@ class MainWindow(QMainWindow):
         if err:
             QMessageBox.warning(self, _("Aktualisierung"), _("Das Update ist fehlgeschlagen:\n{0}").format(err))
             return
-        if updater.install_mode() in ("source", "appimage"):
-            QMessageBox.information(self, _("Aktualisierung"),
-                                    _("TuxoTacho {0} ist installiert. Das Programm startet jetzt neu.").format(rel.version))
-            cmd = [os.environ["APPIMAGE"]] if os.environ.get("APPIMAGE") else \
-                [sys.argv[0]] if os.access(sys.argv[0], os.X_OK) and not sys.argv[0].endswith(".py") \
-                else [sys.executable, "-m", "tuxotacho.cli"]
-            QProcess.startDetached("sh", ["-c", 'sleep 2; exec "$@"', "sh"] + cmd)
-            QApplication.instance().quit()
+        if updater.install_mode() != "system":
+            self.restart_after_update(rel.version)
         else:
             from PySide6.QtGui import QDesktopServices
             from PySide6.QtCore import QUrl
@@ -2050,6 +2042,23 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, _("Aktualisierung"),
                                     _("Das Paket wurde heruntergeladen:\n{0}\n\nBitte in der Paketverwaltung installieren "
                                       "und TuxoTacho danach neu starten.").format(result))
+
+    def restart_after_update(self, version: str):
+        """Start the new version as soon as this process has ended, then quit."""
+        from PySide6.QtCore import QProcess
+        self.cfg["updated_to"] = version
+        archive.save_config(self.cfg)
+        self.statusBar().showMessage(_("TuxoTacho {0} ist installiert, Neustart …").format(version))
+        if os.environ.get("APPIMAGE"):
+            cmd = [os.environ["APPIMAGE"]]
+        elif os.access(sys.argv[0], os.X_OK) and not sys.argv[0].endswith(".py"):
+            cmd = [sys.argv[0]]
+        else:
+            cmd = [sys.executable, "-m", "tuxotacho.cli"]
+        # wait for this process (single instance!) before starting the new one
+        script = 'while kill -0 "$0" 2>/dev/null; do sleep 0.3; done; exec "$@"'
+        QProcess.startDetached("sh", ["-c", script, str(os.getpid())] + cmd)
+        QApplication.instance().quit()
 
     def about(self):
         QMessageBox.about(self, "TuxoTacho", _('<h3>TuxoTacho {0} (Beta)</h3><p>Fahrerkarten und Fahrtenschreiber (VDO, Stoneridge und alle anderen EU-Geräte) auslesen und nach VO (EG) 561/2006 und ArbZG auswerten.</p><p><b>© 2026 Christian Rumpf</b></p><p>Freie Software unter der GNU General Public License, Version 3 oder neuer. Ohne jede Gewährleistung. Die Auswertung ist eine Hilfe und ersetzt keine rechtliche Prüfung.</p><p>Kartendaten der Karte-Ansicht: © OpenStreetMap-Mitwirkende (ODbL).</p>').format(__version__))

@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Look for a newer version on Codeberg and install it.
 
-Two kinds of installation:
+Kinds of installation:
 - "source": install.sh with an editable pip install. The program files live in a folder the
-  user can write to, so the new source archive is unpacked over it; a restart is enough.
-- "system": installed from the .deb/.rpm package. The .deb of the release is downloaded and
-  handed to the system's package installer.
-- "appimage": the AppImage file is replaced by the new one; a restart is enough.
+  user can write to, so the new source archive is unpacked over it.
+- "deb" / "rpm": installed from the package. The package of the release is downloaded and
+  installed with apt/dnf/zypper through pkexec (the desktop asks for the password).
+- "appimage": the AppImage file is replaced by the new one.
+- "system": anything else; the .deb is only downloaded and opened.
+After every successful update the program restarts itself.
 """
 from __future__ import annotations
 
@@ -17,6 +19,8 @@ import io
 import json
 import os
 import re
+import shutil
+import subprocess
 import tarfile
 import tempfile
 import urllib.request
@@ -43,6 +47,7 @@ class Release:
     deb_url: str = ""
     notes: str = ""
     appimage_url: str = ""
+    rpm_url: str = ""
 
 
 def parse_version(v: str) -> tuple:
@@ -87,12 +92,11 @@ def latest_release() -> Release | None:
         if r.get("draft") or r.get("prerelease"):
             continue
         tag = r.get("tag_name", "")
-        deb = next((a.get("browser_download_url", "") for a in r.get("assets") or []
-                    if a.get("name", "").endswith(".deb")), "")
-        appimage = next((a.get("browser_download_url", "") for a in r.get("assets") or []
-                         if a.get("name", "").endswith(".AppImage")), "")
+        asset = lambda ext: next((a.get("browser_download_url", "") for a in r.get("assets") or []
+                                  if a.get("name", "").endswith(ext)), "")
         found.append(Release(tag.lstrip("v"), tag, r.get("html_url", ""),
-                             f"{SERVER}/{REPO}/archive/{tag}.tar.gz", deb, r.get("body", ""), appimage))
+                             f"{SERVER}/{REPO}/archive/{tag}.tar.gz", asset(".deb"), r.get("body", ""),
+                             asset(".AppImage"), asset(".rpm")))
     if not found:
         try:
             tags = json.loads(_get(f"{api}/tags?limit=50"))
@@ -120,10 +124,28 @@ def source_dir() -> Path | None:
     return None
 
 
+def _quiet(cmd: list[str]) -> bool:
+    try:
+        return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def package_type() -> str:
+    """"deb" or "rpm" if TuxoTacho was installed from that package, else ""."""
+    if shutil.which("dpkg-query") and _quiet(["dpkg-query", "-W", "-f=${Status}", "tuxotacho"]):
+        return "deb"
+    if shutil.which("rpm") and _quiet(["rpm", "-q", "tuxotacho"]):
+        return "rpm"
+    return ""
+
+
 def install_mode() -> str:
     if os.environ.get("APPIMAGE"):
         return "appimage"
-    return "source" if source_dir() is not None else "system"
+    if source_dir() is not None:
+        return "source"
+    return package_type() or "system"
 
 
 def install_appimage(rel: Release) -> Path:
@@ -177,9 +199,60 @@ def install_source(rel: Release, target: Path | None = None) -> Path:
     return target
 
 
+def _download(url: str) -> Path:
+    path = Path(tempfile.mkdtemp(prefix="tuxotacho-update-")) / url.rsplit("/", 1)[-1]
+    path.write_bytes(_get(url))
+    return path
+
+
 def download_deb(rel: Release) -> Path:
     if not rel.deb_url:
         raise UpdateError(_("Zu dieser Version gibt es kein .deb-Paket."))
-    path = Path(tempfile.gettempdir()) / rel.deb_url.rsplit("/", 1)[-1]
-    path.write_bytes(_get(rel.deb_url))
+    return _download(rel.deb_url)
+
+
+def package_command(kind: str, path: Path) -> list[str]:
+    """Command that installs the downloaded package as root."""
+    if kind == "deb":
+        if shutil.which("apt-get"):
+            return ["apt-get", "install", "-y", "--allow-downgrades", str(path)]
+        return ["dpkg", "-i", str(path)]
+    if shutil.which("dnf"):
+        return ["dnf", "install", "-y", str(path)]
+    if shutil.which("zypper"):
+        return ["zypper", "--non-interactive", "install", "--allow-unsigned-rpm", str(path)]
+    return ["rpm", "-U", "--replacepkgs", str(path)]
+
+
+def install_package(rel: Release, kind: str) -> Path:
+    """Download the .deb/.rpm of the release and install it via pkexec."""
+    url = rel.deb_url if kind == "deb" else rel.rpm_url
+    if not url:
+        raise UpdateError(_("Zu dieser Version gibt es kein .{0}-Paket.").format(kind))
+    if not shutil.which("pkexec"):
+        raise UpdateError(_("pkexec fehlt – das Paket kann nicht automatisch installiert werden."))
+    path = _download(url)
+    try:
+        res = subprocess.run(["pkexec"] + package_command(kind, path), capture_output=True, text=True,
+                             timeout=900)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise UpdateError(_("Installation nicht möglich: {0}").format(e)) from e
+    if res.returncode in (126, 127) and not res.stdout:
+        raise UpdateError(_("Installation abgebrochen (keine Berechtigung erteilt)."))
+    if res.returncode != 0:
+        tail = (res.stderr or res.stdout).strip().splitlines()[-5:]
+        raise UpdateError(_("Installation fehlgeschlagen:\n{0}\n\nDas Paket liegt hier: {1}").format(
+            "\n".join(tail), path))
     return path
+
+
+def install(rel: Release) -> Path:
+    """Install the release in the way TuxoTacho is installed. Raises UpdateError."""
+    mode = install_mode()
+    if mode == "appimage":
+        return install_appimage(rel)
+    if mode == "source":
+        return install_source(rel)
+    if mode in ("deb", "rpm"):
+        return install_package(rel, mode)
+    return download_deb(rel)

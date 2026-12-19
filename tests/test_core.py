@@ -324,3 +324,21 @@ def test_timesheet_shifts_and_ods(tmp_path):
         content = z.read("content.xml").decode()
     assert "PT05H43M00S" in content and "PT16H13M00S" in content and 'table:name="Feiertage"' in content
     assert timesheet.easter(2026) == datetime(2026, 4, 5).date()
+
+
+def test_update_assets_and_package_commands(monkeypatch):
+    import json
+    from pathlib import Path
+    from tuxotacho import updater
+    rels = [{"tag_name": "v9.9.9", "html_url": "x", "body": "", "assets": [
+        {"name": "tuxotacho_9.9.9_amd64.deb", "browser_download_url": "https://h/a.deb"},
+        {"name": "tuxotacho-9.9.9-1.x86_64.rpm", "browser_download_url": "https://h/a.rpm"},
+        {"name": "TuxoTacho-9.9.9-x86_64.AppImage", "browser_download_url": "https://h/a.AppImage"}]}]
+    monkeypatch.setattr(updater, "_get", lambda url: json.dumps(rels).encode())
+    rel = updater.latest_release()
+    assert (rel.deb_url, rel.rpm_url, rel.appimage_url) == ("https://h/a.deb", "https://h/a.rpm", "https://h/a.AppImage")
+    monkeypatch.setattr(updater.shutil, "which", lambda name: name in ("zypper",))
+    assert updater.package_command("rpm", Path("/t/p.rpm"))[:3] == ["zypper", "--non-interactive", "install"]
+    monkeypatch.setattr(updater.shutil, "which", lambda name: name in ("apt-get", "dnf"))
+    assert updater.package_command("deb", Path("/t/p.deb"))[0] == "apt-get"
+    assert updater.package_command("rpm", Path("/t/p.rpm"))[0] == "dnf"
