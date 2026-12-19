@@ -288,3 +288,39 @@ def test_update_version_compare():
     assert parse_version("v0.10.0") > parse_version("0.9.9")
     assert newer(Release("99.0.0", "v99.0.0", "", ""))
     assert not newer(Release("0.0.1", "v0.0.1", "", ""))
+
+
+def test_timesheet_shifts_and_ods(tmp_path):
+    import zipfile
+    from zoneinfo import ZoneInfo
+    from tuxotacho import timesheet
+    from tuxotacho.model import DriverData, DayRecord, Segment, REST, WORK, AVAILABLE
+    tz = ZoneInfo("Europe/Berlin")
+    t = lambda h, m, d=5: datetime(2026, 1, d, h, m, tzinfo=tz).astimezone(timezone.utc)
+    segs = [
+        Segment(t(5, 58), t(9, 0), DRIVE),
+        Segment(t(9, 0), t(9, 45), REST),
+        Segment(t(9, 45), t(10, 15), AVAILABLE),
+        Segment(t(10, 15), t(15, 0), WORK),
+        Segment(t(15, 0), t(15, 28), REST),       # card still in after work
+        Segment(t(15, 28), t(23, 59), REST, card_inserted=False),
+        # next day: card left in overnight, long rest must not be part of the shift
+        Segment(t(4, 0, 6), t(6, 1, 6), REST),
+        Segment(t(6, 1, 6), t(14, 26, 6), DRIVE),
+        Segment(t(14, 26, 6), t(14, 47, 6), REST),
+    ]
+    drv = DriverData(surname="Mustermann", first_names="Max",
+                     days=[DayRecord(t(0, 0), None, 0, segs)])
+    sh = timesheet.shifts(drv, tz, 15, 45)
+    first = sh[datetime(2026, 1, 5).date()]
+    assert first.begin.strftime("%H:%M") == "05:43" and first.end.strftime("%H:%M") == "16:13"
+    assert first.breaks == 45 and first.available == 30
+    second = sh[datetime(2026, 1, 6).date()]
+    assert second.card_in.strftime("%H:%M") == "06:01" and second.card_out.strftime("%H:%M") == "14:47"
+    p = tmp_path / "s.ods"
+    assert timesheet.write_ods(p, drv, 2026, tz, 15, 45) == 2
+    with zipfile.ZipFile(p) as z:
+        assert z.namelist()[0] == "mimetype"
+        content = z.read("content.xml").decode()
+    assert "PT05H43M00S" in content and "PT16H13M00S" in content and 'table:name="Feiertage"' in content
+    assert timesheet.easter(2026) == datetime(2026, 4, 5).date()

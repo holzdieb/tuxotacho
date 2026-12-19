@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem, QTableWidget, QTableWidgetItem, QHeaderView, QLabel, QFileDialog, QMessageBox,
     QSplitter, QToolBar, QDialog, QFormLayout, QComboBox, QCheckBox, QPushButton, QProgressBar,
     QDialogButtonBox, QRadioButton, QScrollArea, QListWidget, QListWidgetItem, QFrame, QGridLayout, QTextBrowser,
-    QStyle, QSpinBox, QDoubleSpinBox, QLineEdit, QSystemTrayIcon, QCalendarWidget,
+    QStyle, QSpinBox, QDoubleSpinBox, QLineEdit, QSystemTrayIcon, QCalendarWidget, QInputDialog,
 )
 from PySide6.QtCore import QDate, QLocale
 from PySide6.QtGui import QTextCharFormat
@@ -953,7 +953,7 @@ class DownloadWorker(QObject):
 
 
 class ReadCardDialog(QDialog):
-    def __init__(self, parent, cfg):
+    def __init__(self, parent, cfg, auto_reader: str | None = None):
         super().__init__(parent)
         self.setWindowTitle(_("Fahrerkarte auslesen"))
         self.setMinimumWidth(480)
@@ -986,6 +986,12 @@ class ReadCardDialog(QDialog):
         self.buttons.rejected.connect(self.reject)
         lay.addWidget(self.buttons)
         self.load_readers()
+        if auto_reader:
+            # card was just inserted: start right away, no click needed
+            if self.readers.findText(auto_reader) >= 0:
+                self.readers.setCurrentText(auto_reader)
+            self.status.setText(_("Fahrerkarte erkannt – wird automatisch ausgelesen …"))
+            QTimer.singleShot(200, self.start)
 
     def load_readers(self):
         from ..card.reader import list_readers, CardError
@@ -1340,8 +1346,18 @@ class SettingsDialog(QDialog):
         self.intl.setChecked(cfg.get("international", False))
         f.addRow(self.intl)
         self.auto = QCheckBox(_("Fahrerkarte beim Stecken sofort auslesen (sonst nur erkennen und anzeigen)"))
-        self.auto.setChecked(cfg.get("auto_read", False))
+        self.auto.setChecked(cfg.get("auto_read", True))
         f.addRow(self.auto)
+        self.ts_before = QSpinBox()
+        self.ts_before.setRange(0, 180)
+        self.ts_before.setSuffix(" min")
+        self.ts_before.setValue(int(cfg.get("timesheet_before", 15)))
+        self.ts_after = QSpinBox()
+        self.ts_after.setRange(0, 180)
+        self.ts_after.setSuffix(" min")
+        self.ts_after.setValue(int(cfg.get("timesheet_after", 45)))
+        f.addRow(_("Stundenzettel: Beginn vor dem Stecken der Karte"), self.ts_before)
+        f.addRow(_("Stundenzettel: Ende nach dem Ziehen der Karte"), self.ts_after)
         self.updates = QCheckBox(_("Beim Start nach einer neuen Version auf Codeberg suchen"))
         self.updates.setChecked(cfg.get("update_check", True))
         f.addRow(self.updates)
@@ -1363,7 +1379,8 @@ class SettingsDialog(QDialog):
                  availability_as_break=self.avail.isChecked(), check_arbzg=self.arbzg.isChecked(),
                  international=self.intl.isChecked(), archive=self.archive.text(),
                  auto_read=self.auto.isChecked(), language=self.lang.currentData(),
-                 update_check=self.updates.isChecked())
+                 update_check=self.updates.isChecked(), timesheet_before=self.ts_before.value(),
+                 timesheet_after=self.ts_after.value())
         return c
 
 
@@ -1372,6 +1389,11 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.cfg = archive.load_config()
+        if not self.cfg.get("auto_read_096"):
+            # 0.9.6: reading on insertion is the default now, also for existing settings
+            self.cfg["auto_read"] = True
+            self.cfg["auto_read_096"] = True
+            archive.save_config(self.cfg)
         if self.cfg.get("archive"):
             import os
             os.environ["TUXOTACHO_ARCHIVE"] = self.cfg["archive"]
@@ -1492,6 +1514,7 @@ class MainWindow(QMainWindow):
         m.addAction(_("Datei öffnen …"), self.open_dialog, "Ctrl+O")
         m.addAction(_("Bericht als PDF …"), self.export_pdf, "Ctrl+P")
         m.addAction(_("Bericht als HTML …"), self.export_html)
+        m.addAction(_("Stundenzettel für LibreOffice Calc …"), self.export_timesheet)
         m.addSeparator()
         m.addAction(_("Archivordner öffnen"), self.open_archive_folder)
         m.addSeparator()
@@ -1591,9 +1614,9 @@ class MainWindow(QMainWindow):
             self.on_card_inserted(state[0])
 
     def on_card_inserted(self, reader: str):
-        if self.cfg.get("auto_read", False):
+        if self.cfg.get("auto_read", True):
             self.raise_window()
-            QTimer.singleShot(300, self.read_card)
+            QTimer.singleShot(300, lambda: self.read_card(reader))
             return
         self.statusBar().showMessage(_("Karte gesteckt, wird erkannt …"), 4000)
         self._qc_thread = QThread(self)
@@ -1801,20 +1824,20 @@ class MainWindow(QMainWindow):
             self.open_path(u.toLocalFile(), ask_archive=True)
 
     # card
-    def read_card(self):
+    def read_card(self, auto_reader: str | None = None):
         if getattr(self, "_reading", False):
             return
         self._reading = True
         try:
-            self._read_card()
+            self._read_card(auto_reader)
         finally:
             self._reading = False
 
-    def _read_card(self):
+    def _read_card(self, auto_reader: str | None = None):
         t = getattr(self, "_qc_thread", None)
         if t is not None and t.isRunning():
             t.wait(5000)
-        dlg = ReadCardDialog(self, self.cfg)
+        dlg = ReadCardDialog(self, self.cfg, auto_reader)
         if dlg.exec() != QDialog.Accepted or dlg.result_data is None:
             return
         res = dlg.result_data
@@ -1841,7 +1864,13 @@ class MainWindow(QMainWindow):
             msg.append(_("Download-Vermerk wurde nicht geschrieben."))
         if res.warnings:
             msg.append(_("Hinweise: ") + "; ".join(res.warnings[:5]))
-        QMessageBox.information(self, _("Fahrerkarte ausgelesen"), "\n\n".join(msg))
+        mark_failed = any(v is not True for v in (res.download_marked or {}).values())
+        if auto_reader and not mark_failed and not res.warnings:
+            # automatic read: no extra click, just a short notice
+            if self.tray is not None:
+                self.tray.showMessage(_("Fahrerkarte ausgelesen"), msg[0], QSystemTrayIcon.Information, 6000)
+        else:
+            QMessageBox.information(self, _("Fahrerkarte ausgelesen"), "\n\n".join(msg))
         self.open_parsed(parsed, str(path))
 
     # reports
@@ -1858,6 +1887,42 @@ class MainWindow(QMainWindow):
                                            _("HTML (*.html)"))
         if p:
             Path(p).write_text(v.report_html(), encoding="utf-8")
+
+    def export_timesheet(self):
+        from .. import timesheet
+        v = self.current_view()
+        if not isinstance(v, DriverView):
+            QMessageBox.information(self, _("Stundenzettel"), _("Bitte zuerst eine Fahrerkarte öffnen."))
+            return
+        years = sorted({d.date.year for d in v.driver.days if d.segments})
+        if not years:
+            QMessageBox.information(self, _("Stundenzettel"), _("Die Karte enthält keine Tätigkeiten."))
+            return
+        sp = getattr(v, "side_period", None)
+        year = sp[0] if sp else years[-1]
+        if year not in years:
+            year = years[-1]
+        if len(years) > 1:
+            items = [str(y) for y in reversed(years)]
+            choice, ok = QInputDialog.getItem(self, _("Stundenzettel"), _("Jahr:"), items,
+                                              items.index(str(year)), False)
+            if not ok:
+                return
+            year = int(choice)
+        name = archive._clean(v.driver.surname or v.driver.card_number)
+        p, _f = QFileDialog.getSaveFileName(self, _("Stundenzettel speichern"),
+                                           str(Path.home() / f"Stundenzettel_{year}_{name}.ods"),
+                                           _("LibreOffice Calc (*.ods)"))
+        if not p:
+            return
+        if not p.lower().endswith(".ods"):
+            p += ".ods"
+        n = timesheet.write_ods(p, v.driver, year, self.tz, int(self.cfg.get("timesheet_before", 15)),
+                                int(self.cfg.get("timesheet_after", 45)))
+        self.statusBar().showMessage(_("Stundenzettel gespeichert: {0} ({1} Schichten)").format(p, n), 10000)
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtCore import QUrl
+        QDesktopServices.openUrl(QUrl.fromLocalFile(p))
 
     def export_pdf(self):
         v = self.current_view()

@@ -41,8 +41,11 @@ The user interface is available in German and English. By default it follows the
 - **Remaining times**: how much driving and working time is left today, this week and this fortnight.
 - **Calendar and day view**, 8-week overview, monthly and yearly summary including kilometres.
 - **Card reader menu**: choose the reader, test the reader and check the card (read only), status in the
-  status bar, the card is detected when inserted (bar with name, due date and "Download now"),
-  optional immediate download.
+  status bar. When a driver card is inserted it is downloaded automatically, stored in the archive and
+  opened (can be switched off in the settings; then only a bar with name, due date and "Download now").
+- **Time sheet for LibreOffice Calc** (File menu): one sheet per month with begin, breaks, availability
+  and end of every shift, totals below, weekends and public holidays coloured. Begin/end = card
+  inserted/withdrawn, plus adjustable minutes before and after (settings, default 15/45).
 - **Archive** with due dates: driver cards every 28 days, vehicles every 90 days, and a reminder
   starting six months before the driver card expires.
 - **Reports** as PDF or HTML.
