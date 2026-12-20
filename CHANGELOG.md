@@ -2,7 +2,7 @@
 
 Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg übernommen.
 
-## Nächste Version
+## 0.9.10
 
 - Hinweis auf eine möglicherweise fehlende Abfahrtskontrolle: zu wenig „Andere Arbeit“ vor der ersten
   Fahrt einer Schicht oder nach einem Fahrzeugwechsel. Mindestdauer unter Extras › Einstellungen
