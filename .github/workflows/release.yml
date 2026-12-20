@@ -1,0 +1,147 @@
+# SPDX-FileCopyrightText: 2026 Christian Rumpf
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Release: for every version tag v* build the .deb, .rpm, AppImage and the Windows setup and
+# publish them as a release on Codeberg (and on this GitHub mirror).
+# Repository setting needed: secret CODEBERG_TOKEN (Codeberg access token, scope repository
+# read and write). Without it the packages are only kept as workflow artifacts.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Release veröffentlichen (nur bei einem Versions-Tag)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CODEBERG_REPO: holzdieb/tuxotacho
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Version prüfen
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME passt nicht zur Version $version in pyproject.toml"
+            exit 1
+          fi
+
+      - name: Werkzeuge
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm gcc swig libpcsclite-dev libxcb-cursor0 libxcb-image0 \
+            libxcb-render-util0 libxcb-util1 libkrb5-3 libgssapi-krb5-2
+
+      - name: Tests
+        run: |
+          pip install -q pytest
+          python -m pytest -q tests/test_core.py
+
+      - name: .deb bauen
+        run: sh packaging/build-deb.sh dist
+
+      - name: .rpm bauen
+        run: sh packaging/build-rpm.sh dist
+
+      - name: AppImage bauen
+        run: sh packaging/build-appimage.sh dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-pakete
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.AppImage
+
+  windows:
+    uses: ./.github/workflows/windows.yml
+    permissions:
+      contents: read
+      actions: read
+    secrets: inherit
+
+  publish:
+    needs: [linux, windows]
+    if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.publish)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-pakete
+          path: release
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: setup-unsigniert
+          path: setup-unsigniert
+
+      - name: Signiertes Setup holen, falls vorhanden
+        id: signed
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: setup-signiert
+          path: setup-signiert
+
+      - name: Dateien zusammenstellen
+        run: |
+          if [ "${{ steps.signed.outcome }}" = success ] && ls setup-signiert/*-setup.exe >/dev/null 2>&1; then
+            cp setup-signiert/*-setup.exe release/
+          else
+            cp setup-unsigniert/*-setup.exe release/
+          fi
+          cd release && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Release-Text
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [ -f CHANGELOG.md ] && grep -q "^## $version\b" CHANGELOG.md; then
+            awk -v v="$version" '
+              $0 ~ "^## " { if (found) exit; if (index($0, "## " v) == 1) { found = 1; next } }
+              found' CHANGELOG.md > notes.md
+          else
+            git log -1 --format=%B "$GITHUB_REF_NAME" > notes.md
+          fi
+          cat notes.md
+
+      - name: Release auf Codeberg
+        env:
+          CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+        run: |
+          if [ -z "$CODEBERG_TOKEN" ]; then
+            echo "::warning::Secret CODEBERG_TOKEN fehlt, Release auf Codeberg übersprungen"
+            exit 0
+          fi
+          python3 .github/scripts/codeberg_release.py "$CODEBERG_REPO" "$GITHUB_REF_NAME" "$GITHUB_SHA" notes.md release/*
+
+      - name: Release auf GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release/* --title "TuxoTacho ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          fi

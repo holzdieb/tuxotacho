@@ -1,0 +1,12 @@
+# Änderungen
+
+Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg übernommen.
+
+## Nächste Version
+
+- Hinweis auf eine möglicherweise fehlende Abfahrtskontrolle: zu wenig „Andere Arbeit“ vor der ersten
+  Fahrt einer Schicht oder nach einem Fahrzeugwechsel. Mindestdauer unter Extras › Einstellungen
+  (Standard 10 min, 0 = aus).
+- Info-Fenster mit Link zu www.christiansblog.eu.
+- Windows: Hinweis zur SmartScreen-Warnung, das Setup ist noch nicht signiert.
+- Releases werden automatisch gebaut und auf Codeberg veröffentlicht.

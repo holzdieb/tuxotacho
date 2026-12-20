@@ -6,9 +6,9 @@
 # and SIGNPATH_PROJECT_SLUG. Without them the setup is built unsigned.
 name: Windows-Setup
 
+# Called by release.yml for every version tag; can also be started by hand.
 on:
-  push:
-    tags: ["v*"]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
