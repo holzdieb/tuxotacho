@@ -54,9 +54,7 @@ unter *Extras › Einstellungen › Sprache / Language* (wirkt nach einem Neusta
 Versionen (Quellarchiv, .deb, .rpm, AppImage, Windows-Setup):
 https://codeberg.org/holzdieb/tuxotacho/releases
 
-Free code signing for the Windows version provided by [SignPath.io](https://about.signpath.io/),
-certificate by [SignPath Foundation](https://signpath.org/). Siehe
-[Code signing policy](CODE_SIGNING.md).
+Das Windows-Setup ist derzeit nicht signiert (siehe [Code signing policy](CODE_SIGNING.md)).
 
 ## Installation
 
@@ -67,6 +65,10 @@ Administratorrechte) mit Startmenü-Eintrag, Desktop-Symbol und Verknüpfung fü
 über den Windows-Smartcard-Dienst, meist ohne zusätzlichen Treiber. Einstellungen und Protokolle liegen in
 `%APPDATA%\TuxoTacho` und `%LOCALAPPDATA%\TuxoTacho`, das Archiv in `%USERPROFILE%\TuxoTacho`. Updates installieren
 sich selbst. Das Setup wird unter Linux gebaut: `packaging/build-windows.sh` (braucht `nsis`, kein Wine).
+
+Das Setup ist noch nicht signiert. Deshalb zeigt Windows SmartScreen beim ersten Start „Der Computer wurde
+durch Windows geschützt“. Auf **Weitere Informationen** und dann **Trotzdem ausführen** klicken. Blockiert der
+Browser den Download, in der Download-Liste **Beibehalten** wählen.
 
 ### Debian, Ubuntu, Linux Mint: .deb-Paket
 

@@ -1,10 +1,10 @@
 # Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
-[SignPath Foundation](https://signpath.org/).
+**Current status:** the Windows setup is not code-signed yet. Signing through the
+[SignPath Foundation](https://signpath.org/) is prepared and will be requested again later.
 
-The Windows setup of TuxoTacho (`TuxoTacho-<version>-setup.exe`) and the program starter
-`TuxoTacho.exe` inside it are signed. They are built automatically from this repository's
+Once signing is available, the Windows setup of TuxoTacho (`TuxoTacho-<version>-setup.exe`) and the
+program starter `TuxoTacho.exe` inside it will be signed. They are built automatically from this repository's
 source code (`packaging/build-windows.sh`, workflow `.github/workflows/windows.yml` on the
 GitHub mirror). Every signing request is approved manually for each release.
 

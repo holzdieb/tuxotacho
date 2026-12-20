@@ -63,9 +63,7 @@ The user interface is available in German and English. By default it follows the
 Releases (source archive, .deb, .rpm, AppImage, Windows setup):
 https://codeberg.org/holzdieb/tuxotacho/releases
 
-Free code signing for the Windows version provided by [SignPath.io](https://about.signpath.io/),
-certificate by [SignPath Foundation](https://signpath.org/). See the
-[code signing policy](CODE_SIGNING.md).
+The Windows setup is currently not code-signed (see [code signing policy](CODE_SIGNING.md)).
 
 ## Installation
 
@@ -76,6 +74,10 @@ rights needed) with start menu entry, desktop icon and `.ddd` file association. 
 Windows smart card service; most readers need no extra driver. Settings and logs are in `%APPDATA%\TuxoTacho`
 and `%LOCALAPPDATA%\TuxoTacho`, the archive in `%USERPROFILE%\TuxoTacho`. Updates install themselves.
 Building the setup on Linux: `packaging/build-windows.sh` (needs `nsis`, no Wine).
+
+The setup is not code-signed yet, so Windows SmartScreen shows "Windows protected your PC" on the first
+start. Click **More info** and then **Run anyway**. If the browser blocks the download, choose **Keep**
+in the download list.
 
 ### Debian, Ubuntu, Linux Mint: .deb package
 
