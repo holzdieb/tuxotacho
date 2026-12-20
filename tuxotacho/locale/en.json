@@ -895,5 +895,10 @@
  "Ist: <b>{0} min</b> · keine feste Vorschrift, empfohlen 10–15 min · Einstellung: {1} min": "Actual: <b>{0} min</b> · no fixed rule, 10–15 min recommended · setting: {1} min",
  "Nach dem Fahrzeugwechsel auf {0} sind vor der ersten Fahrt nur {1} min andere Arbeit gebucht. Eine feste Dauer schreibt das Gesetz nicht vor, empfohlen sind 10 bis 15 Minuten für die Abfahrtskontrolle.": "After the change to vehicle {0}, only {1} min of other work are recorded before the first drive. The law does not fix a duration; 10 to 15 minutes are recommended for the departure check.",
  "Vor der ersten Fahrt der Schicht sind nur {0} min andere Arbeit gebucht. Eine feste Dauer schreibt das Gesetz nicht vor, empfohlen sind 10 bis 15 Minuten für die Abfahrtskontrolle.": "Only {0} min of other work are recorded before the first drive of the shift. The law does not fix a duration; 10 to 15 minutes are recommended for the departure check.",
- "Hinweis, wenn vor der ersten Fahrt einer Schicht oder nach einem Fahrzeugwechsel weniger andere Arbeit gebucht ist. Eine feste Dauer schreibt das Gesetz nicht vor. Empfohlen sind 10 bis 15 Minuten.": "Hint when less other work is recorded before the first drive of a shift or after a change of vehicle. The law does not fix a duration. 10 to 15 minutes are recommended."
+ "Hinweis, wenn vor der ersten Fahrt einer Schicht oder nach einem Fahrzeugwechsel weniger andere Arbeit gebucht ist. Eine feste Dauer schreibt das Gesetz nicht vor. Empfohlen sind 10 bis 15 Minuten.": "Hint when less other work is recorded before the first drive of a shift or after a change of vehicle. The law does not fix a duration. 10 to 15 minutes are recommended.",
+ "Verstöße am {0:%d.%m.} ({1}, {2} Hinweis)": "Infringements on {0:%d.%m.} ({1}, {2} hint)",
+ "Verstöße am {0:%d.%m.} ({1})": "Infringements on {0:%d.%m.} ({1})",
+ "Verstöße an diesem Tag ({0}, {1} Hinweis)": "Infringements on this day ({0}, {1} hint)",
+ "Verstöße am {0:%d.%m.} ({1}, {2} Hinweise)": "Infringements on {0:%d.%m.} ({1}, {2} hints)",
+ "Verstöße an diesem Tag ({0}, {1} Hinweise)": "Infringements on this day ({0}, {1} hints)"
 }

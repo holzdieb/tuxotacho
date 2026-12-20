@@ -116,8 +116,15 @@ def day_detail_widget(an: Analysis, day, tz) -> QWidget:
     for i, x in enumerate(vis):
         vrows.append([fdt(x.start, tz), fdt(x.end, tz), x.category, x.title, x.text, x.legal])
         colors[(i, 2)] = CAT_COLORS.get(x.category, "#555")
+    n = len([x for x in vis if not x.is_info])
+    if len(vis) - n == 1:
+        tab_title = _('Verstöße an diesem Tag ({0}, {1} Hinweis)').format(n, 1)
+    elif len(vis) > n:
+        tab_title = _('Verstöße an diesem Tag ({0}, {1} Hinweise)').format(n, len(vis) - n)
+    else:
+        tab_title = _('Verstöße an diesem Tag ({0})').format(n)
     tabs.addTab(table([_("Beginn"), _("Ende"), _("Kat."), _("Verstoß"), _("Details"), _("Rechtsgrundlage")], vrows, colors),
-                _('Verstöße an diesem Tag ({0})').format(len([x for x in vis if not x.is_info])))
+                tab_title)
     v.addWidget(tabs, 1)
     return w
 
@@ -502,19 +509,16 @@ class DriverView(QWidget):
             if cat is None or order.index(vi.category) < order.index(cat):
                 self.day_info[dday] = (dr, wk, vi.category)
 
-        # violations
-        rows, colors = [], {}
-        for i, vi in enumerate(an.violations):
-            rows.append([fdt(vi.start, tz), fdt(vi.end, tz), vi.category, vi.title, vi.text, vi.legal])
-            colors[(i, 2)] = CAT_COLORS.get(vi.category, "#555")
-        t = table([_("Beginn"), _("Ende"), _("Kat."), _("Verstoß"), _("Details"), _("Rechtsgrundlage")], rows, colors)
+        # violations (all, or only those of the day chosen in the calendar)
+        t = table([_("Beginn"), _("Ende"), _("Kat."), _("Verstoß"), _("Details"), _("Rechtsgrundlage")], [])
         hh = t.horizontalHeader()
         hh.setSectionResizeMode(3, QHeaderView.Interactive)
         t.setColumnWidth(3, 300)
         hh.setSectionResizeMode(4, QHeaderView.Stretch)
-        QTimer.singleShot(0, t.resizeRowsToContents)
         t.horizontalHeader().sectionResized.connect(lambda *a: t.resizeRowsToContents())
-        self.tabs.addTab(t, _('Verstöße ({0})').format(len([x for x in an.violations if not x.is_info])))
+        self.viol_table = t
+        self.viol_tab = self.tabs.addTab(t, "")
+        self.fill_violations(None)
 
         # weeks
         rows = [[_('KW {0}/{1}').format(w.monday.isocalendar()[1], w.monday.isocalendar()[0]), w.monday.strftime("%d.%m.%Y"),
@@ -737,9 +741,38 @@ class DriverView(QWidget):
                 self.show_day(days[i])
                 self.win.calendar.setSelectedDate(QDate(days[i].year, days[i].month, days[i].day))
 
+    def fill_violations(self, day):
+        """Violations tab: all violations, or only those touching the local calendar day."""
+        an, tz, t = self.analysis, self.win.tz, self.viol_table
+        vis = an.violations
+        if day is not None:
+            start = datetime(day.year, day.month, day.day, tzinfo=tz)
+            end = start + timedelta(days=1)
+            vis = [x for x in vis if x.start < end and (x.end or x.start) >= start]
+        t.setRowCount(len(vis))
+        for r, vi in enumerate(vis):
+            for c, val in enumerate([fdt(vi.start, tz), fdt(vi.end, tz), vi.category, vi.title, vi.text, vi.legal]):
+                it = QTableWidgetItem("" if val is None else str(val))
+                if c == 2:
+                    it.setBackground(QColor(CAT_COLORS.get(vi.category, "#555")))
+                    it.setForeground(QColor("white"))
+                t.setItem(r, c, it)
+        QTimer.singleShot(0, t.resizeRowsToContents)
+        n = len([x for x in vis if not x.is_info])
+        hints = len(vis) - n
+        if day is None:
+            title = _('Verstöße ({0})').format(n)
+        elif hints:
+            title = (_('Verstöße am {0:%d.%m.} ({1}, {2} Hinweis)') if hints == 1
+                     else _('Verstöße am {0:%d.%m.} ({1}, {2} Hinweise)')).format(day, n, hints)
+        else:
+            title = _('Verstöße am {0:%d.%m.} ({1})').format(day, n)
+        self.tabs.setTabText(self.viol_tab, title)
+
     def show_day(self, day):
         """Single-day view of the activities tab (day=None: all days)."""
         self.current_day = day
+        self.fill_violations(day)
         self.timeline.highlight = None
         self.timeline.show_only(day)
         self.timeline_scroll.verticalScrollBar().setValue(0)

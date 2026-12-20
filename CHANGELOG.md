@@ -4,6 +4,8 @@ Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg 
 
 ## Nächste Version
 
+- Kalender: Nach dem Klick auf einen Tag zeigt der Reiter „Verstöße“ nur noch diesen Tag, „Alle Tage anzeigen“
+  schaltet zurück. Hinweise werden in der Anzahl mitgenannt.
 - Abfahrtskontrolle: Hinweistext nennt die Empfehlung 10 bis 15 Minuten statt einer Vorschrift.
 
 ## 0.9.10
