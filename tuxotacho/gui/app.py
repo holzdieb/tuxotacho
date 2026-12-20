@@ -280,6 +280,8 @@ def objection_text(v) -> str:
     """What exactly is objected: actual vs. allowed value."""
     if v.rule == "DL-28":
         return _('Ist: <b>{0} Tage</b> · erlaubt: höchstens 28 Tage').format(v.value // 1440)
+    if v.rule == "ABF":
+        return _('Ist: <b>{0} min</b> · keine feste Vorschrift, empfohlen 10–15 min · Einstellung: {1} min').format(v.value, v.limit)
     if not v.limit:
         return ""
     if v.value > v.limit:
@@ -1370,7 +1372,7 @@ class SettingsDialog(QDialog):
         self.departure.setSpecialValueText(_("aus"))
         self.departure.setValue(int(cfg.get("departure_check", 10)))
         self.departure.setToolTip(_("Hinweis, wenn vor der ersten Fahrt einer Schicht oder nach einem Fahrzeugwechsel "
-                                    "weniger andere Arbeit gebucht ist. Eine feste Dauer schreibt das Gesetz nicht vor."))
+                                    "weniger andere Arbeit gebucht ist. Eine feste Dauer schreibt das Gesetz nicht vor. Empfohlen sind 10 bis 15 Minuten."))
         f.addRow(_("Abfahrtskontrolle: mindestens andere Arbeit vor der ersten Fahrt"), self.departure)
         self.auto = QCheckBox(_("Fahrerkarte beim Stecken sofort auslesen (sonst nur erkennen und anzeigen)"))
         self.auto.setChecked(cfg.get("auto_read", True))

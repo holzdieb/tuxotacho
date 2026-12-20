@@ -618,12 +618,13 @@ def check_departure(an: Analysis, segs: list[Segment], st: Settings):
                 work = sum_activity(segs, {WORK}, window, s.start)
                 if work < need:
                     if changed:
-                        txt = _('Nach dem Fahrzeugwechsel auf {0} sind vor der ersten Fahrt um {1:%d.%m.%Y %H:%M} UTC '
-                                'nur {2} min andere Arbeit gebucht (Einstellung: mindestens {3} min).')
-                        txt = txt.format(s.vehicle, s.start, work, need)
+                        txt = _('Nach dem Fahrzeugwechsel auf {0} sind vor der ersten Fahrt nur {1} min andere Arbeit '
+                                'gebucht. Eine feste Dauer schreibt das Gesetz nicht vor, empfohlen sind 10 bis 15 '
+                                'Minuten für die Abfahrtskontrolle.').format(s.vehicle, work)
                     else:
-                        txt = _('Vor der ersten Fahrt um {0:%d.%m.%Y %H:%M} UTC sind nur {1} min andere Arbeit '
-                                'gebucht (Einstellung: mindestens {2} min).').format(s.start, work, need)
+                        txt = _('Vor der ersten Fahrt der Schicht sind nur {0} min andere Arbeit gebucht. Eine feste '
+                                'Dauer schreibt das Gesetz nicht vor, empfohlen sind 10 bis 15 Minuten für die '
+                                'Abfahrtskontrolle.').format(work)
                     an.violations.append(Violation(
                         "ABF", _("Abfahrtskontrolle möglicherweise nicht gebucht"), window, s.start, work, need,
                         "INFO", _("§ 23 Abs. 1 StVO, § 36 DGUV Vorschrift 70"), txt))

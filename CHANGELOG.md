@@ -2,6 +2,10 @@
 
 Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg übernommen.
 
+## Nächste Version
+
+- Abfahrtskontrolle: Hinweistext nennt die Empfehlung 10 bis 15 Minuten statt einer Vorschrift.
+
 ## 0.9.10
 
 - Hinweis auf eine möglicherweise fehlende Abfahrtskontrolle: zu wenig „Andere Arbeit“ vor der ersten
