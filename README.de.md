@@ -39,6 +39,8 @@ unter *Extras › Einstellungen › Sprache / Language* (wirkt nach einem Neusta
   zwei Wochen, Ausgleich bis Ende der dritten Folgewoche).
   Einstufung als MSI / VSI / SI / MI nach Anhang III RL 2006/22/EG.
 - **Arbeitszeitgesetz** (§§ 3, 4, 21a ArbZG) für angestellte Fahrer.
+- **Abfahrtskontrolle**: Hinweis auf Schichten (und Fahrzeugwechsel), bei denen vor der ersten Fahrt
+  weniger andere Arbeit gebucht ist als eingestellt (Standard 10 min). Kein Verstoß, nur ein Hinweis.
 - **Menü Kartenleser**: Leser auswählen, Leser testen und Karte prüfen (nur lesen), Status in der Statusleiste, eine gesteckte Fahrerkarte wird automatisch ausgelesen, im Archiv gespeichert und geöffnet (abschaltbar in den Einstellungen, dann nur Leiste mit Name, Fälligkeit und „Jetzt auslesen“).
 - **Stundenzettel für LibreOffice Calc** (Menü Datei): ein Tabellenblatt pro Monat mit Beginn, Pausen, Bereitschaft und Ende jeder Schicht, Gesamtzeiten darunter, Wochenenden und Feiertage farbig. Beginn/Ende = Karte gesteckt/gezogen plus einstellbare Minuten davor und danach (Einstellungen, Standard 15/45).
 - **Archiv** mit Fristen: Fahrerkarte alle 28 Tage, Fahrzeug alle 90 Tage.

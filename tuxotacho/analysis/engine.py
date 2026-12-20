@@ -32,6 +32,7 @@ class Settings:
     international_derogation: bool = False  # Art. 8(6) 2nd subpara: 2 reduced weekly rests abroad
     passenger_12day: bool = False         # Art. 8(6a): int. occasional passenger transport, 12 x 24 h
     download_interval_days: int = 28
+    departure_check_min: int = 10         # other work before the first drive of a shift; 0 = off
 
 
 @dataclass
@@ -225,6 +226,8 @@ def analyse(driver: DriverData, st: Settings | None = None, now: datetime | None
     if st.check_arbzg:
         check_arbzg(an, segs, st)
     check_data(an, segs, st, now)
+    if st.departure_check_min > 0:
+        check_departure(an, segs, st)
     an.violations.sort(key=lambda v: (v.start, v.rule))
     return an
 
@@ -594,6 +597,39 @@ def check_arbzg(an: Analysis, segs: list[Segment], st: Settings):
                     win[-1].monday + timedelta(days=7), int(avg), 48 * H, "ArbZG", _("§ 21a Abs. 4 ArbZG"),
                     _('Durchschnitt über 16 Wochen: {0} h pro Woche (max. 48 h).').format(fmt_minutes(avg))))
                 break
+
+
+# --- departure check (§ 23 StVO, § 36 DGUV Vorschrift 70) -----------------------
+def check_departure(an: Analysis, segs: list[Segment], st: Settings):
+    # Neither law fixes a duration, so this is only a hint: before the first drive of a shift and
+    # after a change of vehicle there should be some other work for the departure check.
+    need = st.departure_check_min
+    for sh in an.shifts:
+        window = sh.start
+        vehicle = None
+        checked = False
+        for s in segs:
+            if s.end <= sh.start or s.start >= sh.end:
+                continue
+            if s.activity != DRIVE or s.slot != 0:
+                continue
+            changed = checked and s.vehicle and vehicle and s.vehicle != vehicle
+            if not checked or changed:
+                work = sum_activity(segs, {WORK}, window, s.start)
+                if work < need:
+                    if changed:
+                        txt = _('Nach dem Fahrzeugwechsel auf {0} sind vor der ersten Fahrt um {1:%d.%m.%Y %H:%M} UTC '
+                                'nur {2} min andere Arbeit gebucht (Einstellung: mindestens {3} min).')
+                        txt = txt.format(s.vehicle, s.start, work, need)
+                    else:
+                        txt = _('Vor der ersten Fahrt um {0:%d.%m.%Y %H:%M} UTC sind nur {1} min andere Arbeit '
+                                'gebucht (Einstellung: mindestens {2} min).').format(s.start, work, need)
+                    an.violations.append(Violation(
+                        "ABF", _("Abfahrtskontrolle möglicherweise nicht gebucht"), window, s.start, work, need,
+                        "INFO", _("§ 23 Abs. 1 StVO, § 36 DGUV Vorschrift 70"), txt))
+                checked = True
+            vehicle = s.vehicle or vehicle
+            window = s.end
 
 
 # --- data quality ---------------------------------------------------------------

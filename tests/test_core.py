@@ -344,3 +344,17 @@ def test_update_assets_and_package_commands(monkeypatch):
     monkeypatch.setattr(updater.shutil, "which", lambda name: name in ("apt-get", "dnf"))
     assert updater.package_command("deb", Path("/t/p.deb"))[0] == "apt-get"
     assert updater.package_command("rpm", Path("/t/p.rpm"))[0] == "dnf"
+
+
+def test_departure_check_hint():
+    day = [("A", 5 / 60), ("L", 4), ("R", 0.75), ("L", 4), ("A", 0.5), ("R", 15)]
+    ok = [("A", 0.25), ("L", 4), ("R", 0.75), ("L", 4), ("A", 0.5), ("R", 14.5)]
+    iv = schedule(datetime(2026, 11, 2, 6, tzinfo=UTC), day + ok)
+    driver = load_bytes(card_file(iv)).to_driver()
+    an = analyse(driver, now=NOW)
+    hints = [v for v in an.violations if v.rule == "ABF"]
+    assert len(hints) == 1 and hints[0].value == 5 and hints[0].category == "INFO"
+    assert hints[0].end == datetime(2026, 11, 2, 6, 5, tzinfo=UTC)
+    off = Settings()
+    off.departure_check_min = 0
+    assert not [v for v in analyse(driver, off, now=NOW).violations if v.rule == "ABF"]

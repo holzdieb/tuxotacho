@@ -47,6 +47,7 @@ def make_settings(cfg: dict) -> Settings:
     st.international_derogation = cfg.get("international", False)
     st.availability_as_break = cfg.get("availability_as_break", False)
     st.passenger_12day = cfg.get("transport", "goods") == "passenger_int"
+    st.departure_check_min = int(cfg.get("departure_check", 10))
     if st.passenger_12day:
         st.international_derogation = False
     return st
@@ -1363,6 +1364,14 @@ class SettingsDialog(QDialog):
                               "erlaubt (Art. 8 Abs. 6)"))
         self.intl.setChecked(cfg.get("international", False))
         f.addRow(self.intl)
+        self.departure = QSpinBox()
+        self.departure.setRange(0, 60)
+        self.departure.setSuffix(" min")
+        self.departure.setSpecialValueText(_("aus"))
+        self.departure.setValue(int(cfg.get("departure_check", 10)))
+        self.departure.setToolTip(_("Hinweis, wenn vor der ersten Fahrt einer Schicht oder nach einem Fahrzeugwechsel "
+                                    "weniger andere Arbeit gebucht ist. Eine feste Dauer schreibt das Gesetz nicht vor."))
+        f.addRow(_("Abfahrtskontrolle: mindestens andere Arbeit vor der ersten Fahrt"), self.departure)
         self.auto = QCheckBox(_("Fahrerkarte beim Stecken sofort auslesen (sonst nur erkennen und anzeigen)"))
         self.auto.setChecked(cfg.get("auto_read", True))
         f.addRow(self.auto)
@@ -1398,7 +1407,7 @@ class SettingsDialog(QDialog):
                  international=self.intl.isChecked(), archive=self.archive.text(),
                  auto_read=self.auto.isChecked(), language=self.lang.currentData(),
                  update_check=self.updates.isChecked(), timesheet_before=self.ts_before.value(),
-                 timesheet_after=self.ts_after.value())
+                 timesheet_after=self.ts_after.value(), departure_check=self.departure.value())
         return c
 
 

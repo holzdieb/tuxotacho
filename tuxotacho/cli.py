@@ -27,6 +27,9 @@ def settings_from(args) -> Settings:
         st.check_arbzg = False
     if getattr(args, "international", False):
         st.international_derogation = True
+    dep = getattr(args, "departure_check", None)
+    if dep is not None:
+        st.departure_check_min = dep
     return st
 
 
@@ -169,6 +172,8 @@ def main(argv=None):
         p.add_argument("--no-arbzg", action="store_true", help=_("Arbeitszeitgesetz nicht prüfen"))
         p.add_argument("--international", action="store_true",
                        help=_("Ausnahme grenzüberschreitender Güterverkehr (2 reduzierte Wochenruhezeiten)"))
+        p.add_argument("--departure-check", type=int, metavar="MIN",
+                       help=_("Mindestdauer andere Arbeit vor der ersten Fahrt (Abfahrtskontrolle, 0 = aus, Standard 10)"))
 
     p = sub.add_parser("info", help=_("Kurzinfo zu einer .DDD-Datei")); p.add_argument("file"); p.set_defaults(fn=cmd_info)
     p = sub.add_parser("analyse", help=_("Verstöße auswerten")); p.add_argument("file"); common(p); p.set_defaults(fn=cmd_analyse)

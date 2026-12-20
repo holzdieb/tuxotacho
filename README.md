@@ -38,6 +38,8 @@ The user interface is available in German and English. By default it follows the
   compensation by the end of the third following week), optional 12-day rule for international
   occasional passenger transport. Classified as MSI / VSI / SI / MI under Annex III Directive 2006/22/EC.
 - **German Working Hours Act** (ArbZG §§ 3, 4, 21a) for employed drivers, can be switched off.
+- **Departure check hint**: notes shifts (and changes of vehicle) where less than a chosen amount of other
+  work (default 10 min) is recorded before the first drive. Shown as a hint, not as an infringement.
 - **Remaining times**: how much driving and working time is left today, this week and this fortnight.
 - **Calendar and day view**, 8-week overview, monthly and yearly summary including kilometres.
 - **Card reader menu**: choose the reader, test the reader and check the card (read only), status in the
