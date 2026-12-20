@@ -1,0 +1,27 @@
+# Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/).
+
+The Windows setup of TuxoTacho (`TuxoTacho-<version>-setup.exe`) and the program starter
+`TuxoTacho.exe` inside it are signed. They are built automatically from this repository's
+source code (`packaging/build-windows.sh`, workflow `.github/workflows/windows.yml` on the
+GitHub mirror). Every signing request is approved manually for each release.
+
+## Team roles
+
+- Committers and reviewers: [Christian Rumpf](https://codeberg.org/holzdieb)
+- Approvers: [Christian Rumpf](https://codeberg.org/holzdieb)
+
+## Privacy policy
+
+This program will not transfer any information to other networked systems unless specifically
+requested by the user or the person installing or operating it, with these exceptions:
+
+- At start it asks codeberg.org whether a new version exists. This can be switched off in the
+  settings ("Beim Start nach einer neuen Version auf Codeberg suchen"). Only the usual data of a
+  web request is sent.
+- When the map tab is opened, map tiles for the displayed area are loaded from
+  tile.openstreetmap.org.
+
+Driver card and tachograph data stay on the computer.

@@ -132,3 +132,7 @@ TuxoTacho ist freie Software: Sie darf unter den Bedingungen der GNU General Pub
 Version 3 oder (nach Wahl) jeder neueren Version, weitergegeben und verändert werden (siehe `LICENSE`).
 Das Programm wird ohne jede Gewährleistung bereitgestellt. Als Nachschlagewerk dienten die Verordnungen (EU) 2016/799 und
 (EWG) 3821/85 Anhang 1B sowie die Projekte readesm und tachoparser.
+
+## Code signing policy
+
+Siehe [CODE_SIGNING.md](CODE_SIGNING.md) (englisch).

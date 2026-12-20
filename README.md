@@ -141,3 +141,7 @@ TuxoTacho is free software: you can redistribute it and/or modify it under the t
 Public License, version 3 or (at your option) any later version (see `LICENSE`). It comes without any
 warranty. References used: Regulations (EU) 2016/799 and (EEC) 3821/85 Annex 1B, and the projects
 readesm and tachoparser.
+
+## Code signing policy
+
+See [CODE_SIGNING.md](CODE_SIGNING.md).

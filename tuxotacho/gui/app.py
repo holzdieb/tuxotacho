@@ -2121,7 +2121,16 @@ class MainWindow(QMainWindow):
         QApplication.instance().quit()
 
     def about(self):
-        QMessageBox.about(self, "TuxoTacho", _('<h3>TuxoTacho {0} (Beta)</h3><p>Fahrerkarten und Fahrtenschreiber (VDO, Stoneridge und alle anderen EU-Geräte) auslesen und nach VO (EG) 561/2006 und ArbZG auswerten.</p><p><b>© 2026 Christian Rumpf</b></p><p>Freie Software unter der GNU General Public License, Version 3 oder neuer. Ohne jede Gewährleistung. Die Auswertung ist eine Hilfe und ersetzt keine rechtliche Prüfung.</p><p>Kartendaten der Karte-Ansicht: © OpenStreetMap-Mitwirkende (ODbL).</p>').format(__version__))
+        box = QMessageBox(self)
+        box.setWindowTitle("TuxoTacho")
+        box.setIconPixmap(self.windowIcon().pixmap(64, 64))
+        box.setTextFormat(Qt.RichText)
+        box.setText(_('<h3>TuxoTacho {0} (Beta)</h3><p>Fahrerkarten und Fahrtenschreiber (VDO, Stoneridge und alle anderen EU-Geräte) auslesen und nach VO (EG) 561/2006 und ArbZG auswerten.</p><p><b>© 2026 Christian Rumpf</b></p><p>Freie Software unter der GNU General Public License, Version 3 oder neuer. Ohne jede Gewährleistung. Die Auswertung ist eine Hilfe und ersetzt keine rechtliche Prüfung.</p><p>Kartendaten der Karte-Ansicht: © OpenStreetMap-Mitwirkende (ODbL).</p>').format(__version__)
+                    + "<p><a href='https://www.christiansblog.eu'>www.christiansblog.eu</a></p>")
+        for lab in box.findChildren(QLabel):
+            lab.setOpenExternalLinks(True)
+            lab.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        box.exec()
 
 
 def write_pdf(html: str, path: str):

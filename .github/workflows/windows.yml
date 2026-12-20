@@ -1,0 +1,89 @@
+# SPDX-FileCopyrightText: 2026 Christian Rumpf
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Windows setup, built on Linux and signed by SignPath (SignPath Foundation certificate).
+# Runs on the GitHub mirror of https://codeberg.org/holzdieb/tuxotacho.
+# Repository settings needed: secret SIGNPATH_API_TOKEN, variables SIGNPATH_ORGANIZATION_ID
+# and SIGNPATH_PROJECT_SLUG. Without them the setup is built unsigned.
+name: Windows-Setup
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  windows:
+    runs-on: ubuntu-24.04
+    env:
+      SIGNING: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Werkzeuge
+        run: sudo apt-get update && sudo apt-get install -y nsis imagemagick librsvg2-bin unzip
+
+      - name: Programmdateien und Starter bauen
+        run: sh packaging/build-windows.sh --prepare build/win
+
+      - name: Starter hochladen
+        id: launcher
+        if: env.SIGNING == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: starter-unsigniert
+          path: build/win/TuxoTacho.exe
+
+      - name: Starter signieren
+        if: env.SIGNING == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: starter
+          github-artifact-id: ${{ steps.launcher.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed/starter
+
+      - name: Signierten Starter übernehmen
+        if: env.SIGNING == 'true'
+        run: cp signed/starter/TuxoTacho.exe build/win/TuxoTacho.exe
+
+      - name: Setup bauen
+        run: sh packaging/build-windows.sh --setup build/win dist
+
+      - name: Setup hochladen
+        id: setup
+        uses: actions/upload-artifact@v7
+        with:
+          name: setup-unsigniert
+          path: dist/*-setup.exe
+
+      - name: Setup signieren
+        if: env.SIGNING == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: setup
+          github-artifact-id: ${{ steps.setup.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed/setup
+
+      - name: Signiertes Setup bereitstellen
+        if: env.SIGNING == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: setup-signiert
+          path: signed/setup/*-setup.exe

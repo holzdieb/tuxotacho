@@ -8,6 +8,10 @@ Unicode true
 !include FileFunc.nsh
 
 Name "TuxoTacho ${VERSION}"
+!ifdef SIGN
+  ; the uninstaller is written into the setup, so it is signed while the setup is built
+  !uninstfinalize '"${SIGN}" "%1"'
+!endif
 OutFile "${OUT}"
 InstallDir "$LOCALAPPDATA\Programs\TuxoTacho"
 RequestExecutionLevel user
