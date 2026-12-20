@@ -900,5 +900,8 @@
  "Verstöße am {0:%d.%m.} ({1})": "Infringements on {0:%d.%m.} ({1})",
  "Verstöße an diesem Tag ({0}, {1} Hinweis)": "Infringements on this day ({0}, {1} hint)",
  "Verstöße am {0:%d.%m.} ({1}, {2} Hinweise)": "Infringements on {0:%d.%m.} ({1}, {2} hints)",
- "Verstöße an diesem Tag ({0}, {1} Hinweise)": "Infringements on this day ({0}, {1} hints)"
+ "Verstöße an diesem Tag ({0}, {1} Hinweise)": "Infringements on this day ({0}, {1} hints)",
+ "Nutzungen": "Uses",
+ "Tage": "Days",
+ "Pfeil oder Doppelklick auf ein Fahrzeug zeigt die einzelnen Nutzungen, Doppelklick auf eine Nutzung öffnet den Tag": "Arrow or double click on a vehicle shows its single uses, double click on a use opens the day"
 }

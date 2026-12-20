@@ -172,6 +172,56 @@ def fmt_value(v, tz) -> str:
     return s if len(s) < 120 else s[:117] + "…"
 
 
+def vehicles_tree(uses: list, tz, on_day) -> tuple[QTreeWidget, int]:
+    """Vehicles grouped by registration; each group lists its single uses (double click opens the day)."""
+    groups: dict[str, list] = {}
+    for x in uses:
+        plate = f"{x['vehicle']['nation']} {x['vehicle']['number']}".strip()
+        groups.setdefault(plate, []).append(x)
+    tree = QTreeWidget()
+    tree.setHeaderLabels([_("Kennzeichen"), _("Nutzungen"), _("Tage"), _("Erste Nutzung"), _("Letzte Nutzung"),
+                          _("Strecke"), _("km Beginn"), _("km Ende"), _("FIN")])
+    tree.setAlternatingRowColors(True)
+    tree.setRootIsDecorated(True)
+    tree.setToolTip(_("Pfeil oder Doppelklick auf ein Fahrzeug zeigt die einzelnen Nutzungen, "
+                      "Doppelklick auf eine Nutzung öffnet den Tag"))
+
+    def stamp(x, key):
+        return x.get(key) or datetime.min.replace(tzinfo=timezone.utc)
+
+    def km(x):
+        d = x.get("distance")
+        return d if isinstance(d, int) and 0 <= d < 10000 else 0
+
+    order = sorted(groups.items(), key=lambda kv: max(stamp(x, "last_use") for x in kv[1]), reverse=True)
+    for plate, xs in order:
+        xs.sort(key=lambda x: stamp(x, "first_use"), reverse=True)
+        days = {x["first_use"].astimezone(tz).date() for x in xs if x.get("first_use")}
+        vin = next((x.get("vin") for x in xs if x.get("vin")), "")
+        top = QTreeWidgetItem([plate, str(len(xs)), str(len(days)), fdt(xs[-1].get("first_use"), tz),
+                               fdt(xs[0].get("last_use"), tz), f"{sum(km(x) for x in xs)} km", "", "", vin])
+        f = top.font(0)
+        f.setBold(True)
+        top.setFont(0, f)
+        for x in xs:
+            child = QTreeWidgetItem(["", "", "", fdt(x.get("first_use"), tz), fdt(x.get("last_use"), tz),
+                                     f"{km(x)} km", str(x.get("odometer_begin", "")), str(x.get("odometer_end", "")),
+                                     x.get("vin", "")])
+            if x.get("first_use"):
+                child.setData(0, Qt.UserRole, x["first_use"].astimezone(tz).date())
+            top.addChild(child)
+        tree.addTopLevelItem(top)
+    for c in range(tree.columnCount()):
+        tree.resizeColumnToContents(c)
+
+    def activated(item, _col):
+        d = item.data(0, Qt.UserRole)
+        if d:
+            on_day(d)
+    tree.itemDoubleClicked.connect(activated)
+    return tree, len(groups)
+
+
 def fill_tree(parent: QTreeWidgetItem, value, tz, depth=0):
     if isinstance(value, dict):
         for k, v in value.items():
@@ -562,12 +612,8 @@ class DriverView(QWidget):
                                  f"{e['vehicle']['nation']} {e['vehicle']['number']}"] for e in fa]),
                          _('Störungen ({0})').format(len(fa)))
         ve = cf.best("Vehicles_Used") or []
-        self.tabs.addTab(table([_("Erste Nutzung"), _("Letzte Nutzung"), _("Kennzeichen"), _("km Beginn"), _("km Ende"), _("Strecke"),
-                                _("FIN")],
-                               [[fdt(x["first_use"], tz), fdt(x["last_use"], tz),
-                                 f"{x['vehicle']['nation']} {x['vehicle']['number']}", x["odometer_begin"],
-                                 x["odometer_end"], x.get("distance"), x.get("vin", "")] for x in reversed(ve)]),
-                         _('Fahrzeuge ({0})').format(len(ve)))
+        tree, plates = vehicles_tree(ve, tz, lambda d: self.goto_day(d))
+        self.tabs.addTab(tree, _('Fahrzeuge ({0})').format(plates))
         ca = cf.best("Control_Activity_Data") or {}
         ca = [ca] if isinstance(ca, dict) and ca.get("time") else (ca if isinstance(ca, list) else [])
         rows = []

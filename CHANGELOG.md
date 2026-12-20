@@ -4,6 +4,8 @@ Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg 
 
 ## Nächste Version
 
+- Reiter „Fahrzeuge“ fasst die Nutzungen nach Kennzeichen zusammen (Anzahl, Tage, Zeitraum, Strecke).
+  Aufgeklappt zeigt jedes Fahrzeug seine einzelnen Nutzungen, Doppelklick öffnet den Tag.
 - Kalender: Nach dem Klick auf einen Tag zeigt der Reiter „Verstöße“ nur noch diesen Tag, „Alle Tage anzeigen“
   schaltet zurück. Hinweise werden in der Anzahl mitgenannt.
 - Abfahrtskontrolle: Hinweistext nennt die Empfehlung 10 bis 15 Minuten statt einer Vorschrift.
