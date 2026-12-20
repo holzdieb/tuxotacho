@@ -58,6 +58,15 @@ The user interface is available in German and English. By default it follows the
   the AppImage is replaced, .deb/.rpm installations get the new package via apt/dnf/zypper (password prompt).
   Afterwards TuxoTacho restarts by itself.
 
+## Download
+
+Releases (source archive, .deb, .rpm, AppImage, Windows setup):
+https://codeberg.org/holzdieb/tuxotacho/releases
+
+Free code signing for the Windows version provided by [SignPath.io](https://about.signpath.io/),
+certificate by [SignPath Foundation](https://signpath.org/). See the
+[code signing policy](CODE_SIGNING.md).
+
 ## Installation
 
 ### Windows

@@ -49,6 +49,15 @@ unter *Extras › Einstellungen › Sprache / Language* (wirkt nach einem Neusta
   Seitenleiste eintragen; ein Monat unter dem Mindestlohn wird sofort rot angezeigt.
 - **Updates**: TuxoTacho sucht bei jedem Start auf Codeberg nach einer neuen Version (auch Hilfe › Nach Updates suchen; abschaltbar in den Einstellungen). Ein Klick installiert sie: Skript-Installationen werden im Programmordner aktualisiert, das AppImage wird ersetzt, .deb/.rpm-Installationen bekommen das neue Paket über apt/dnf/zypper (Passwortabfrage). Danach startet TuxoTacho von selbst neu.
 
+## Download
+
+Versionen (Quellarchiv, .deb, .rpm, AppImage, Windows-Setup):
+https://codeberg.org/holzdieb/tuxotacho/releases
+
+Free code signing for the Windows version provided by [SignPath.io](https://about.signpath.io/),
+certificate by [SignPath Foundation](https://signpath.org/). Siehe
+[Code signing policy](CODE_SIGNING.md).
+
 ## Installation
 
 ### Windows
