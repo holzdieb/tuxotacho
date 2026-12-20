@@ -82,6 +82,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    env:
+      SIGNING: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -97,9 +99,9 @@ jobs:
           name: setup-unsigniert
           path: setup-unsigniert
 
-      - name: Signiertes Setup holen, falls vorhanden
+      - name: Signiertes Setup holen
         id: signed
-        continue-on-error: true
+        if: env.SIGNING == 'true'
         uses: actions/download-artifact@v8
         with:
           name: setup-signiert
@@ -125,6 +127,14 @@ jobs:
             git log -1 --format=%B "$GITHUB_REF_NAME" > notes.md
           fi
           cat notes.md
+
+      - name: Ältere Pakete von Codeberg nach GitHub verschieben (Speicherplatz)
+        env:
+          CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -n "$CODEBERG_TOKEN" ] || exit 0
+          python3 .github/scripts/codeberg_release.py --archive "$CODEBERG_REPO" "$GITHUB_REF_NAME"
 
       - name: Release auf Codeberg
         env:

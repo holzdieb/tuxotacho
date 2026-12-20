@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Christian Rumpf
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Frees Codeberg storage by hand: moves the files of all releases except the given one to the
+# releases with the same tag on GitHub, then deletes them on Codeberg (release.yml does this too).
+name: Codeberg-Speicher freimachen
+
+on:
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: "Diesen Tag auf Codeberg behalten (z. B. v0.9.10)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verschieben
+        env:
+          CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/codeberg_release.py --archive holzdieb/tuxotacho "${{ inputs.keep }}"

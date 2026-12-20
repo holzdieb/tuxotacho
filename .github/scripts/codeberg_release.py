@@ -3,11 +3,18 @@
 """Creates or updates a release on Codeberg (Forgejo API) and uploads its files.
 
     CODEBERG_TOKEN=... python3 codeberg_release.py OWNER/REPO TAG COMMIT NOTES_FILE FILE...
+    CODEBERG_TOKEN=... GH_TOKEN=... python3 codeberg_release.py --archive OWNER/REPO KEEP_TAG
 
 An existing release with the same tag is kept; files with the same name are replaced.
+
+--archive makes room in the Codeberg storage quota: the files of every release except KEEP_TAG
+are copied to the release with the same tag on GitHub (created if missing) and only then deleted
+on Codeberg. Release texts and tags stay on Codeberg.
 """
 import json
 import os
+import subprocess
+import tempfile
 import sys
 import urllib.error
 import urllib.parse
@@ -39,7 +46,55 @@ def multipart(name: str, content: bytes) -> tuple[bytes, str]:
     return head + content + f"\r\n--{boundary}--\r\n".encode(), "multipart/form-data; boundary=" + boundary
 
 
+def gh_release(tag: str, title: str, notes: str) -> None:
+    if subprocess.run(["gh", "release", "view", tag], capture_output=True).returncode == 0:
+        return
+    with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
+        f.write(notes or title)
+    subprocess.run(["gh", "release", "create", tag, "--title", title, "--notes-file", f.name, "--verify-tag"],
+                   check=True)
+
+
+def archive(repo: str, keep: str, token: str) -> int:
+    base = f"/repos/{repo}/releases"
+    page, releases = 1, []
+    while True:
+        status, batch = call("GET", f"{base}?limit=50&page={page}", token)
+        if status != 200:
+            print(f"Releases abfragen fehlgeschlagen ({status}): {batch}")
+            return 1
+        releases += batch
+        if len(batch) < 50:
+            break
+        page += 1
+    for rel in releases:
+        if rel["tag_name"] == keep or not rel.get("assets"):
+            continue
+        tag = rel["tag_name"]
+        print(f"{tag}: {len(rel['assets'])} Dateien nach GitHub verschieben")
+        gh_release(tag, rel.get("name") or tag, rel.get("body") or "")
+        with tempfile.TemporaryDirectory() as tmp:
+            for a in rel["assets"]:
+                path = Path(tmp) / a["name"]
+                with urllib.request.urlopen(a["browser_download_url"], timeout=600) as r, open(path, "wb") as out:
+                    while chunk := r.read(1 << 20):
+                        out.write(chunk)
+                if path.stat().st_size != a["size"]:
+                    print(f"  {a['name']}: Größe passt nicht, bleibt auf Codeberg")
+                    continue
+                subprocess.run(["gh", "release", "upload", tag, str(path), "--clobber"], check=True)
+                status, res = call("DELETE", f"{base}/{rel['id']}/assets/{a['id']}", token)
+                if status != 204:
+                    print(f"  {a['name']}: Löschen auf Codeberg fehlgeschlagen ({status}): {res}")
+                    return 1
+                print(f"  {a['name']} auf GitHub gesichert und auf Codeberg gelöscht")
+                path.unlink()
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1] == "--archive":
+        return archive(sys.argv[2], sys.argv[3], os.environ["CODEBERG_TOKEN"])
     repo, tag, commit, notes_file, *files = sys.argv[1:]
     token = os.environ["CODEBERG_TOKEN"]
     base = f"/repos/{repo}/releases"
