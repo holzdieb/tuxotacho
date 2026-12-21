@@ -4,6 +4,7 @@ Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg 
 
 ## Nächste Version
 
+- Als Flatpak installiert ist der eingebaute Updater aus, Updates kommen dann über Flatpak.
 - Einrichtungsassistent beim ersten Start (Sprache, Kartenleser testen, Regelwerk, Lohn und Cloud
   freiwillig, Auslesen/Download-Vermerk/Updates). Erneut aufrufbar über Hilfe › Einrichtungsassistent.
 - Archivliste aus der Seitenleiste entfernt, sie öffnet sich jetzt über „Archiv“ in der Symbolleiste

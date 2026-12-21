@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QPushButton, QDoubleSpinBox,
 )
 
-from .. import i18n
+from .. import i18n, updater
 from ..i18n import _
 
 
@@ -203,6 +203,7 @@ class FinishPage(QWizardPage):
         self.updates = QCheckBox(_("Beim Start nach einer neuen Version auf Codeberg suchen"))
         self.updates.setChecked(cfg.get("update_check", True))
         v.addWidget(self.updates)
+        self.updates.setVisible(not updater.in_flatpak())
         v.addSpacing(12)
         v.addWidget(note(_("Alle Einstellungen findest du später unter Extras › Einstellungen. Diesen Assistenten "
                            "kannst du über Hilfe › Einrichtungsassistent erneut starten.")))
