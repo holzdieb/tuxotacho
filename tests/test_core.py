@@ -358,3 +358,10 @@ def test_departure_check_hint():
     off = Settings()
     off.departure_check_min = 0
     assert not [v for v in analyse(driver, off, now=NOW).violations if v.rule == "ABF"]
+
+
+def test_cloud_dav_url():
+    from tuxotacho.cloud import dav_url
+    assert dav_url("cloud.example.de", "max") == "https://cloud.example.de/remote.php/dav/files/max/"
+    assert dav_url("https://example.de/nextcloud/", "a b") == "https://example.de/nextcloud/remote.php/dav/files/a%20b/"
+    assert dav_url("https://example.de/webdav", "u") == "https://example.de/webdav/"

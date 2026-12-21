@@ -37,6 +37,9 @@ The user interface is available in German and English. By default it follows the
   9 h in 30 h), ferry/train, out of scope, weekly rest (45 h / 24 h, 6×24 h rule, two weeks,
   compensation by the end of the third following week), optional 12-day rule for international
   occasional passenger transport. Classified as MSI / VSI / SI / MI under Annex III Directive 2006/22/EC.
+- **Cloud sync** with Nextcloud, ownCloud or any WebDAV server (Tools › Set up cloud): the archive is
+  synchronised at start and after every download. New files go up, files from other computers come down,
+  nothing is deleted. Use an app password; it is stored in the settings file (readable only by you).
 - **German Working Hours Act** (ArbZG §§ 3, 4, 21a) for employed drivers, can be switched off.
 - **Departure check hint**: notes shifts (and changes of vehicle) where less than a chosen amount of other
   work (default 10 min) is recorded before the first drive. Shown as a hint, not as an infringement.

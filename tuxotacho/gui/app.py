@@ -37,6 +37,7 @@ from ..report import html_report, CAT_COLORS, CAT_LABELS, tzinfo, fdt
 from .widgets import TimelineWidget, SpeedChart, OverviewStrip, SpanChart
 
 ACCENT = "#0b7a75"
+TIMEOUT_MS = 65000
 
 
 # ---------------------------------------------------------------------------
@@ -1276,6 +1277,106 @@ class UpdateWorker(QObject):
             self.done.emit(None, str(e))
 
 
+class CloudWorker(QObject):
+    done = Signal(object, object)     # result (SyncResult or text) or None, error text or None
+
+    def __init__(self, dav, test: bool = False):
+        super().__init__()
+        self.dav = dav
+        self.test = test
+
+    def run(self):
+        from .. import cloud
+        try:
+            self.done.emit(self.dav.test() if self.test else self.dav.sync(archive.base_dir()), None)
+        except cloud.CloudError as e:
+            self.done.emit(None, str(e))
+        except Exception as e:    # unexpected answer from the server, disk full …
+            log.warning("Cloud: %s", e, exc_info=True)
+            self.done.emit(None, str(e))
+
+
+class CloudDialog(QDialog):
+    """WebDAV access: Nextcloud, ownCloud or any other WebDAV server."""
+
+    def __init__(self, parent, cfg: dict):
+        super().__init__(parent)
+        self.setWindowTitle(_("Cloud einrichten"))
+        c = dict(cfg.get("cloud") or {})
+        f = QFormLayout(self)
+        info = QLabel(_("Das Archiv (alle .DDD-Dateien) wird mit einem Ordner in deiner Cloud abgeglichen: neue "
+                        "Dateien werden hochgeladen, Dateien von anderen Rechnern heruntergeladen. Gelöscht wird "
+                        "nichts.<br><br>Nextcloud und ownCloud: Adresse wie im Browser eingeben. Lege dort unter "
+                        "<i>Einstellungen › Sicherheit</i> ein App-Passwort an und trage es hier ein. Andere "
+                        "WebDAV-Server: die vollständige WebDAV-Adresse eingeben."))
+        info.setWordWrap(True)
+        f.addRow(info)
+        self.enabled = QCheckBox(_("Archiv mit der Cloud abgleichen"))
+        self.enabled.setChecked(bool(c.get("enabled")))
+        f.addRow(self.enabled)
+        self.server = QLineEdit(c.get("server", ""))
+        self.server.setPlaceholderText("https://cloud.example.de")
+        f.addRow(_("Adresse"), self.server)
+        self.user = QLineEdit(c.get("user", ""))
+        f.addRow(_("Benutzername"), self.user)
+        self.password = QLineEdit(c.get("password", ""))
+        self.password.setEchoMode(QLineEdit.Password)
+        f.addRow(_("App-Passwort"), self.password)
+        self.folder = QLineEdit(c.get("folder", "TuxoTacho"))
+        f.addRow(_("Ordner in der Cloud"), self.folder)
+        self.auto = QCheckBox(_("Beim Start und nach jedem Auslesen automatisch abgleichen"))
+        self.auto.setChecked(c.get("auto", True))
+        f.addRow(self.auto)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        self.test_btn = QPushButton(_("Verbindung testen"))
+        self.test_btn.clicked.connect(self.run_test)
+        f.addRow(self.test_btn, self.status)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        f.addRow(bb)
+        self._thread = None
+        self.resize(560, self.sizeHint().height())
+
+    def values(self) -> dict:
+        return {"enabled": self.enabled.isChecked(), "server": self.server.text().strip(),
+                "user": self.user.text().strip(), "password": self.password.text(),
+                "folder": self.folder.text().strip() or "TuxoTacho", "auto": self.auto.isChecked()}
+
+    def run_test(self):
+        from .. import cloud
+        if self._thread is not None and self._thread.isRunning():
+            return
+        v = self.values()
+        try:
+            dav = cloud.Dav(v["server"], v["user"], v["password"], v["folder"])
+        except cloud.CloudError as e:
+            self.status.setText(f"<span style='color:#c0392b'>{e}</span>")
+            return
+        self.status.setText(_("Verbinde …"))
+        self.test_btn.setEnabled(False)
+        self._thread = QThread(self)
+        self._worker = CloudWorker(dav, test=True)
+        self._worker.moveToThread(self._thread)
+        self._thread.started.connect(self._worker.run)
+        self._worker.done.connect(self.test_done)
+        self._worker.done.connect(self._thread.quit)
+        self._thread.start()
+
+    def test_done(self, text, err):
+        self.test_btn.setEnabled(True)
+        if err:
+            self.status.setText(f"<span style='color:#c0392b'>{err}</span>")
+        else:
+            self.status.setText(f"<span style='color:#27ae60'>✔ {text}</span>")
+
+    def done(self, r):
+        if self._thread is not None and self._thread.isRunning():
+            self._thread.wait(TIMEOUT_MS)
+        super().done(r)
+
+
 class QuickCheckWorker(QObject):
     done = Signal(object)
 
@@ -1602,6 +1703,7 @@ class MainWindow(QMainWindow):
         self.update_side_info()
         QTimer.singleShot(1500, self.check_archive_expiry)
         QTimer.singleShot(3000, lambda: self.check_updates(quiet=True))
+        QTimer.singleShot(2000, self.cloud_auto_sync)
         if self.cfg.pop("updated_to", None):
             archive.save_config(self.cfg)
             self.statusBar().showMessage(_("Aktualisiert auf TuxoTacho {0}.").format(__version__), 15000)
@@ -1644,6 +1746,8 @@ class MainWindow(QMainWindow):
         self.reader_menu.aboutToShow.connect(self._fill_reader_menu)
         m = mb.addMenu(_("&Extras"))
         m.addAction(_("Regelwerke wählen …"), self.edit_rules)
+        m.addAction(_("Cloud einrichten …"), self.edit_cloud)
+        self.act_cloud_sync = m.addAction(_("Jetzt mit der Cloud abgleichen"), lambda: self.cloud_sync(quiet=False))
         m.addAction(_("Einstellungen …"), self.edit_settings)
         m = mb.addMenu(_("&Hilfe"))
         m.addAction(_("Fehlerprotokoll öffnen"), self.open_error_log)
@@ -1916,6 +2020,7 @@ class MainWindow(QMainWindow):
             if QMessageBox.question(self, _("Archivieren?"), _("Datei zusätzlich ins Archiv kopieren?")) == QMessageBox.Yes:
                 archive.store(raw, parsed, parsed.download_time)
                 self.refresh_archive()
+                self.cloud_auto_sync()
         self.open_parsed(parsed, Path(path).name)
 
     def open_parsed(self, parsed, label=""):
@@ -1982,6 +2087,7 @@ class MainWindow(QMainWindow):
         log.info("Karte ausgelesen und gespeichert: %s%s", path,
                  (" – Hinweise: " + "; ".join(res.warnings)) if res.warnings else "")
         self.refresh_archive()
+        self.cloud_auto_sync()
         self.banner.hide()
         self.statusBar().showMessage(_('Im Archiv gespeichert: {0}').format(path), 15000)
         msg = [_('Karte ausgelesen und gespeichert:\n{0}').format(path)]
@@ -2105,6 +2211,61 @@ class MainWindow(QMainWindow):
                 if isinstance(w, (DriverView, VuView)):
                     w.refresh()
             self.update_side_info()
+
+    def edit_cloud(self):
+        dlg = CloudDialog(self, self.cfg)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        self.cfg["cloud"] = dlg.values()
+        archive.save_config(self.cfg)
+        if self.cfg["cloud"]["enabled"]:
+            self.cloud_sync(quiet=False)
+
+    def cloud_auto_sync(self):
+        if (self.cfg.get("cloud") or {}).get("auto", True):
+            self.cloud_sync(quiet=True)
+
+    def cloud_sync(self, quiet: bool = True):
+        from .. import cloud
+        try:
+            dav = cloud.from_config(self.cfg)
+        except cloud.CloudError as e:
+            dav = None
+            if not quiet:
+                QMessageBox.warning(self, _("Cloud"), str(e))
+                return
+        if dav is None:
+            if not quiet:
+                QMessageBox.information(self, _("Cloud"), _("Die Cloud ist noch nicht eingerichtet (Extras › Cloud einrichten …)."))
+            return
+        busy = getattr(self, "_cloud", None)
+        if busy is not None and busy[0].isRunning():
+            if not quiet:
+                self.statusBar().showMessage(_("Cloud-Abgleich läuft bereits …"), 5000)
+            return
+        th = QThread(self)
+        worker = CloudWorker(dav)
+        worker.moveToThread(th)
+        th.started.connect(worker.run)
+        worker.done.connect(self._cloud_done)
+        worker.done.connect(th.quit)
+        self._cloud = (th, worker, quiet)
+        self.statusBar().showMessage(_("Abgleich mit der Cloud …"))
+        th.start()
+
+    def _cloud_done(self, res, err):
+        quiet = self._cloud[2]
+        if err:
+            log.warning("Cloud-Abgleich: %s", err)
+            self.statusBar().showMessage(_('Cloud-Abgleich fehlgeschlagen: {0}').format(err), 15000)
+            if not quiet:
+                QMessageBox.warning(self, _("Cloud"), err)
+            return
+        self.statusBar().showMessage(res.summary(), 15000)
+        if res.downloaded:
+            self.refresh_archive()
+        if not quiet:
+            QMessageBox.information(self, _("Cloud"), res.summary())
 
     def _run_update_worker(self, worker, slot):
         # The result has to arrive through a method of this window: PySide runs a lambda

@@ -67,7 +67,12 @@ def load_config() -> dict:
 
 
 def save_config(cfg: dict):
-    config_path().write_text(json.dumps(cfg, indent=2, ensure_ascii=False))
+    p = config_path()
+    p.write_text(json.dumps(cfg, indent=2, ensure_ascii=False))
+    try:
+        os.chmod(p, 0o600)       # may hold the cloud app password
+    except OSError:
+        pass
 
 
 def _clean(s: str) -> str:

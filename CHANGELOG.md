@@ -4,6 +4,9 @@ Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg 
 
 ## Nächste Version
 
+- Cloud-Anbindung (Nextcloud, ownCloud, jeder WebDAV-Server): Extras › Cloud einrichten. Das Archiv wird
+  beim Start und nach jedem Auslesen abgeglichen, neue Dateien gehen hoch, Dateien anderer Rechner kommen
+  herunter, gelöscht wird nichts.
 - Reiter „Fahrzeuge“ fasst die Nutzungen nach Kennzeichen zusammen (Anzahl, Tage, Zeitraum, Strecke).
   Aufgeklappt zeigt jedes Fahrzeug seine einzelnen Nutzungen, Doppelklick öffnet den Tag.
 - Kalender: Nach dem Klick auf einen Tag zeigt der Reiter „Verstöße“ nur noch diesen Tag, „Alle Tage anzeigen“

@@ -38,6 +38,10 @@ unter *Extras › Einstellungen › Sprache / Language* (wirkt nach einem Neusta
   Fähre/Zug, Out of scope, wöchentliche Ruhezeit (45 h / 24 h, 6×24-h-Regel,
   zwei Wochen, Ausgleich bis Ende der dritten Folgewoche).
   Einstufung als MSI / VSI / SI / MI nach Anhang III RL 2006/22/EG.
+- **Cloud-Abgleich** mit Nextcloud, ownCloud oder jedem WebDAV-Server (Extras › Cloud einrichten): Das Archiv
+  wird beim Start und nach jedem Auslesen abgeglichen. Neue Dateien gehen hoch, Dateien anderer Rechner kommen
+  herunter, gelöscht wird nichts. Bitte ein App-Passwort verwenden; es steht in der Einstellungsdatei (nur für
+  dich lesbar).
 - **Arbeitszeitgesetz** (§§ 3, 4, 21a ArbZG) für angestellte Fahrer.
 - **Abfahrtskontrolle**: Hinweis auf Schichten (und Fahrzeugwechsel), bei denen vor der ersten Fahrt
   weniger andere Arbeit gebucht ist als eingestellt (Standard 10 min). Kein Verstoß, nur ein Hinweis.
