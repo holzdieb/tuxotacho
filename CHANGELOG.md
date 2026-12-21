@@ -4,6 +4,8 @@ Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg 
 
 ## Nächste Version
 
+- Archivliste aus der Seitenleiste entfernt, sie öffnet sich jetzt über „Archiv“ in der Symbolleiste
+  (oder Ansicht › Archiv …) in einem eigenen Fenster.
 - Releases: Auf Codeberg und GitHub bleiben nur die aktuelle und die Vorgängerversion online.
 - Cloud-Anbindung (Nextcloud, ownCloud, jeder WebDAV-Server): Extras › Cloud einrichten. Das Archiv wird
   beim Start und nach jedem Auslesen abgeglichen, neue Dateien gehen hoch, Dateien anderer Rechner kommen

@@ -927,5 +927,8 @@
  "Cloud": "Cloud",
  "Die Cloud ist noch nicht eingerichtet (Extras › Cloud einrichten …).": "The cloud is not set up yet (Tools › Set up cloud …).",
  "Cloud-Abgleich läuft bereits …": "Cloud sync is already running …",
- "Cloud-Abgleich fehlgeschlagen: {0}": "Cloud sync failed: {0}"
+ "Cloud-Abgleich fehlgeschlagen: {0}": "Cloud sync failed: {0}",
+ "Archiv der ausgelesenen Karten und Fahrtenschreiber anzeigen": "Show the archive of downloaded cards and tachographs",
+ "Doppelklick öffnet die Datei.": "Double click opens the file.",
+ "Archiv …": "Archive …"
 }

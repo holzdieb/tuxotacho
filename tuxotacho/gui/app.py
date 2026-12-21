@@ -1623,8 +1623,8 @@ class MainWindow(QMainWindow):
         a.triggered.connect(self.open_dialog)
         tb.addAction(a)
         a = QAction(st.standardIcon(QStyle.SP_DirIcon), _("Archiv"), self)
-        a.setToolTip(_("Archiv der ausgelesenen Karten und Fahrtenschreiber ein-/ausblenden"))
-        a.triggered.connect(lambda: self.act_archive.toggle())
+        a.setToolTip(_("Archiv der ausgelesenen Karten und Fahrtenschreiber anzeigen"))
+        a.triggered.connect(self.show_archive)
         tb.addAction(a)
         a = QAction(st.standardIcon(QStyle.SP_FileDialogDetailedView), _("Bericht als PDF"), self)
         a.setShortcut("Ctrl+P")
@@ -1659,9 +1659,18 @@ class MainWindow(QMainWindow):
         self.reader_timer.timeout.connect(self.poll_reader)
         self.reader_timer.start(1500)
 
+        # the archive opens in its own window (toolbar "Archiv"), not in the sidebar
+        self.archive_win = QDialog(self)
+        self.archive_win.setWindowTitle(_("Archiv"))
+        self.archive_win.resize(480, 520)
         self.archive_tree = QTreeWidget()
         self.archive_tree.setHeaderLabels([_("Archiv"), _("Fällig")])
         self.archive_tree.itemDoubleClicked.connect(self.open_archive_item)
+        al = QVBoxLayout(self.archive_win)
+        al.addWidget(self.archive_tree)
+        hint = QLabel(_("Doppelklick öffnet die Datei."))
+        hint.setStyleSheet("color:gray")
+        al.addWidget(hint)
         self.docs = QTabWidget()
         self.docs.setTabsClosable(True)
         self.docs.tabCloseRequested.connect(self.docs.removeTab)
@@ -1680,11 +1689,9 @@ class MainWindow(QMainWindow):
         self.side_info.setFrameShape(QFrame.NoFrame)
         side = QSplitter(Qt.Vertical)
         self.calendar = DayCalendar(self)
-        side.addWidget(self.archive_tree)
         side.addWidget(self.side_info)
         side.addWidget(self.calendar)
-        side.setSizes([200, 480, 260])
-        self.archive_tree.setVisible(bool(self.cfg.get("show_archive", False)))
+        side.setSizes([480, 260])
         split.addWidget(side)
         split.addWidget(self.docs)
         split.setStretchFactor(1, 1)
@@ -1737,10 +1744,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addAction(_("Beenden"), self.close, "Ctrl+Q")
         m = mb.addMenu(_("&Ansicht"))
-        self.act_archive = m.addAction(_("Archiv in der Seitenleiste"))
-        self.act_archive.setCheckable(True)
-        self.act_archive.setChecked(bool(self.cfg.get("show_archive", False)))
-        self.act_archive.toggled.connect(self.toggle_archive)
+        m.addAction(_("Archiv …"), self.show_archive)
         m.addAction(_("Verstöße im gesamten Zeitraum …"), self.show_all_violations, "Ctrl+J")
         self.reader_menu = mb.addMenu(_("&Kartenleser"))
         self.reader_menu.aboutToShow.connect(self._fill_reader_menu)
@@ -1988,14 +1992,16 @@ class MainWindow(QMainWindow):
             r.setExpanded(True)
         self.archive_tree.resizeColumnToContents(0)
 
-    def toggle_archive(self, on):
-        self.archive_tree.setVisible(on)
-        self.cfg["show_archive"] = bool(on)
-        archive.save_config(self.cfg)
+    def show_archive(self):
+        self.refresh_archive()
+        self.archive_win.show()
+        self.archive_win.raise_()
+        self.archive_win.activateWindow()
 
     def open_archive_item(self, item, col):
         p = item.data(0, Qt.UserRole)
         if p:
+            self.archive_win.hide()
             self.open_path(p)
 
     # opening
