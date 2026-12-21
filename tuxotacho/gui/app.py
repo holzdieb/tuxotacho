@@ -703,7 +703,8 @@ class DriverView(QWidget):
         dlg.show()
 
     def pay(self) -> dict:
-        return (self.win.cfg.get("pay") or {}).get(self.driver.card_number or self.driver.display_name, {})
+        own = (self.win.cfg.get("pay") or {}).get(self.driver.card_number or self.driver.display_name)
+        return own if own else (self.win.cfg.get("pay_default") or {})
 
     def wage_check(self, p):
         from ..analysis.wage import check
@@ -1598,6 +1599,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.cfg = archive.load_config()
+        self.first_start = not self.cfg and not archive.config_path().exists()
         if not self.cfg.get("auto_read_096"):
             # 0.9.6: reading on insertion is the default now, also for existing settings
             self.cfg["auto_read"] = True
@@ -1711,6 +1713,8 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(1500, self.check_archive_expiry)
         QTimer.singleShot(3000, lambda: self.check_updates(quiet=True))
         QTimer.singleShot(2000, self.cloud_auto_sync)
+        if self.first_start:
+            QTimer.singleShot(400, self.run_wizard)
         if self.cfg.pop("updated_to", None):
             archive.save_config(self.cfg)
             self.statusBar().showMessage(_("Aktualisiert auf TuxoTacho {0}.").format(__version__), 15000)
@@ -1754,6 +1758,7 @@ class MainWindow(QMainWindow):
         self.act_cloud_sync = m.addAction(_("Jetzt mit der Cloud abgleichen"), lambda: self.cloud_sync(quiet=False))
         m.addAction(_("Einstellungen …"), self.edit_settings)
         m = mb.addMenu(_("&Hilfe"))
+        m.addAction(_("Einrichtungsassistent …"), self.run_wizard)
         m.addAction(_("Fehlerprotokoll öffnen"), self.open_error_log)
         m.addAction(_("Kartenleser-Protokoll öffnen"), self.open_reader_log)
         m.addAction(_("Protokollordner öffnen"), self.open_log_folder)
@@ -2217,6 +2222,26 @@ class MainWindow(QMainWindow):
                 if isinstance(w, (DriverView, VuView)):
                     w.refresh()
             self.update_side_info()
+
+    def run_wizard(self):
+        from .wizard import SetupWizard
+        self.reader_timer.stop()    # no automatic reading while the reader is tested
+        try:
+            wiz = SetupWizard(self, self.cfg)
+            if wiz.exec():
+                restart = wiz.apply(self.cfg)
+                archive.save_config(self.cfg)
+                self.apply_settings()
+                if restart:
+                    QMessageBox.information(self, _("Sprache"), _("Die neue Sprache gilt nach einem Neustart von TuxoTacho."))
+                if (self.cfg.get("cloud") or {}).get("enabled"):
+                    self.cloud_sync(quiet=True)
+        finally:
+            # take over the current reader state without reading a card that was inserted for the test
+            busy, self._reading = getattr(self, "_reading", False), True
+            self.poll_reader()
+            self._reading = busy
+            self.reader_timer.start(1500)
 
     def edit_cloud(self):
         dlg = CloudDialog(self, self.cfg)
