@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 Christian Rumpf
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Deletes old releases by hand: only the newest versions stay on Codeberg and GitHub
+# (release.yml does this at every release). The git tags stay.
+name: Alte Releases löschen
+
+on:
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: "Wie viele Versionen online bleiben"
+        default: "2"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  prune:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Löschen
+        env:
+          CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current="$(git tag --list 'v*' --sort=-version:refname | head -1)"
+          python3 .github/scripts/codeberg_release.py --prune holzdieb/tuxotacho "$current" "${{ inputs.keep }}"

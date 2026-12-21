@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Christian Rumpf
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Release: for every version tag v* build the .deb, .rpm, AppImage and the Windows setup and
-# publish them as a release on Codeberg (and on this GitHub mirror).
+# publish them as a release on Codeberg (and on this GitHub mirror). Only the current and the
+# previous version stay online; older releases are deleted, their git tags stay.
 # Repository setting needed: secret CODEBERG_TOKEN (Codeberg access token, scope repository
 # read and write). Without it the packages are only kept as workflow artifacts.
 name: Release
@@ -128,13 +129,13 @@ jobs:
           fi
           cat notes.md
 
-      - name: Ältere Pakete von Codeberg nach GitHub verschieben (Speicherplatz)
+      - name: Alte Releases löschen (aktuelle und Vorgängerversion bleiben)
         env:
           CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
           GH_TOKEN: ${{ github.token }}
         run: |
           [ -n "$CODEBERG_TOKEN" ] || exit 0
-          python3 .github/scripts/codeberg_release.py --archive "$CODEBERG_REPO" "$GITHUB_REF_NAME"
+          python3 .github/scripts/codeberg_release.py --prune "$CODEBERG_REPO" "$GITHUB_REF_NAME" 2
 
       - name: Release auf Codeberg
         env:

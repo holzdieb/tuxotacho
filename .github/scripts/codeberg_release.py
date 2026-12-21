@@ -3,18 +3,16 @@
 """Creates or updates a release on Codeberg (Forgejo API) and uploads its files.
 
     CODEBERG_TOKEN=... python3 codeberg_release.py OWNER/REPO TAG COMMIT NOTES_FILE FILE...
-    CODEBERG_TOKEN=... GH_TOKEN=... python3 codeberg_release.py --archive OWNER/REPO KEEP_TAG
+    CODEBERG_TOKEN=... GH_TOKEN=... python3 codeberg_release.py --prune OWNER/REPO CURRENT_TAG KEEP
 
 An existing release with the same tag is kept; files with the same name are replaced.
 
---archive makes room in the Codeberg storage quota: the files of every release except KEEP_TAG
-are copied to the release with the same tag on GitHub (created if missing) and only then deleted
-on Codeberg. Release texts and tags stay on Codeberg.
+--prune deletes all releases except the newest KEEP versions (CURRENT_TAG counts as one of them)
+on Codeberg and on GitHub. The git tags stay.
 """
 import json
 import os
 import subprocess
-import tempfile
 import sys
 import urllib.error
 import urllib.parse
@@ -46,55 +44,51 @@ def multipart(name: str, content: bytes) -> tuple[bytes, str]:
     return head + content + f"\r\n--{boundary}--\r\n".encode(), "multipart/form-data; boundary=" + boundary
 
 
-def gh_release(tag: str, title: str, notes: str) -> None:
-    if subprocess.run(["gh", "release", "view", tag], capture_output=True).returncode == 0:
-        return
-    with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
-        f.write(notes or title)
-    subprocess.run(["gh", "release", "create", tag, "--title", title, "--notes-file", f.name, "--verify-tag"],
-                   check=True)
+def version_key(tag: str) -> tuple:
+    return tuple(int(p) if p.isdigit() else 0 for p in tag.lstrip("v").split("."))
 
 
-def archive(repo: str, keep: str, token: str) -> int:
+def prune(repo: str, current: str, keep: int, token: str) -> int:
+    """Delete all releases except the newest `keep` (counting `current`) on Codeberg and GitHub.
+
+    Only the releases and their files go; the git tags stay, so every version can still be
+    built from source.
+    """
     base = f"/repos/{repo}/releases"
     page, releases = 1, []
     while True:
         status, batch = call("GET", f"{base}?limit=50&page={page}", token)
         if status != 200:
-            print(f"Releases abfragen fehlgeschlagen ({status}): {batch}")
+            print(f"Codeberg-Releases abfragen fehlgeschlagen ({status}): {batch}")
             return 1
         releases += batch
         if len(batch) < 50:
             break
         page += 1
+    gh = subprocess.run(["gh", "release", "list", "--limit", "200", "--json", "tagName", "-q", ".[].tagName"],
+                        capture_output=True, text=True, check=True).stdout.split()
+    tags = {r["tag_name"] for r in releases} | set(gh) | {current}
+    wanted = set(sorted(tags, key=version_key, reverse=True)[:keep])
+    print("Bleiben online: " + ", ".join(sorted(wanted, key=version_key, reverse=True)))
     for rel in releases:
-        if rel["tag_name"] == keep or not rel.get("assets"):
+        if rel["tag_name"] in wanted:
             continue
-        tag = rel["tag_name"]
-        print(f"{tag}: {len(rel['assets'])} Dateien nach GitHub verschieben")
-        gh_release(tag, rel.get("name") or tag, rel.get("body") or "")
-        with tempfile.TemporaryDirectory() as tmp:
-            for a in rel["assets"]:
-                path = Path(tmp) / a["name"]
-                with urllib.request.urlopen(a["browser_download_url"], timeout=600) as r, open(path, "wb") as out:
-                    while chunk := r.read(1 << 20):
-                        out.write(chunk)
-                if path.stat().st_size != a["size"]:
-                    print(f"  {a['name']}: Größe passt nicht, bleibt auf Codeberg")
-                    continue
-                subprocess.run(["gh", "release", "upload", tag, str(path), "--clobber"], check=True)
-                status, res = call("DELETE", f"{base}/{rel['id']}/assets/{a['id']}", token)
-                if status != 204:
-                    print(f"  {a['name']}: Löschen auf Codeberg fehlgeschlagen ({status}): {res}")
-                    return 1
-                print(f"  {a['name']} auf GitHub gesichert und auf Codeberg gelöscht")
-                path.unlink()
+        status, res = call("DELETE", f"{base}/{rel['id']}", token)
+        if status != 204:
+            print(f"Codeberg: Release {rel['tag_name']} löschen fehlgeschlagen ({status}): {res}")
+            return 1
+        print(f"Codeberg: Release {rel['tag_name']} gelöscht (Tag bleibt)")
+    for tag in gh:
+        if tag in wanted:
+            continue
+        subprocess.run(["gh", "release", "delete", tag, "--yes"], check=True)
+        print(f"GitHub: Release {tag} gelöscht (Tag bleibt)")
     return 0
 
 
 def main() -> int:
-    if sys.argv[1] == "--archive":
-        return archive(sys.argv[2], sys.argv[3], os.environ["CODEBERG_TOKEN"])
+    if sys.argv[1] == "--prune":
+        return prune(sys.argv[2], sys.argv[3], int(sys.argv[4]), os.environ["CODEBERG_TOKEN"])
     repo, tag, commit, notes_file, *files = sys.argv[1:]
     token = os.environ["CODEBERG_TOKEN"]
     base = f"/repos/{repo}/releases"
