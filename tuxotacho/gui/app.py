@@ -2413,7 +2413,7 @@ als .DDD gespeichert und – wenn gewünscht – der Download-Vermerk auf die Ka
 Fahrtenschreiber (VDO DTCO, Stoneridge SE5000, Actia, Intellic … alle Generationen inkl. Smart-Tacho 2).</li>
 <li><b>Auswertung</b> nach VO (EG) 561/2006 (Lenkzeiten, Pausen, Ruhezeiten, 6×24-h-Regel, Ausgleich),
 Einstufung nach Anhang III RL 2006/22/EG, sowie Arbeitszeitgesetz (§§ 3, 4, 21a).</li>
-<li><b>Archiv</b> links mit Fälligkeit: Fahrerkarten alle 28 Tage, Fahrzeuge alle 90 Tage.</li>
+<li><b>Archiv</b> (Symbolleiste) mit Fälligkeit: Fahrerkarten alle 28 Tage, Fahrzeuge alle 90 Tage.</li>
 </ul>
 <p style='color:gray'>Für den Kartenleser wird der PC/SC-Dienst benötigt: <code>sudo apt install pcscd</code></p>
 """)
