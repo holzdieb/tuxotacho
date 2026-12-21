@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import QDate, QLocale
 from PySide6.QtGui import QTextCharFormat
 
-from .. import __version__, __copyright__, archive
+from .. import __version__, __copyright__, archive, updater
 from ..errorlog import log, log_file, setup as setup_errorlog
 from ..analysis.engine import analyse, Settings, Analysis
 from ..analysis.summary import summarise, MONTHS
@@ -1571,6 +1571,7 @@ class SettingsDialog(QDialog):
         self.updates = QCheckBox(_("Beim Start nach einer neuen Version auf Codeberg suchen"))
         self.updates.setChecked(cfg.get("update_check", True))
         f.addRow(self.updates)
+        self.updates.setVisible(not updater.in_flatpak())
         self.archive = QLineEdit(str(archive.base_dir()))
         f.addRow(_("Archivordner"), self.archive)
         self.lang = QComboBox()
@@ -1763,7 +1764,8 @@ class MainWindow(QMainWindow):
         m.addAction(_("Kartenleser-Protokoll öffnen"), self.open_reader_log)
         m.addAction(_("Protokollordner öffnen"), self.open_log_folder)
         m.addSeparator()
-        m.addAction(_("Nach Updates suchen …"), self.check_updates)
+        if not updater.in_flatpak():
+            m.addAction(_("Nach Updates suchen …"), self.check_updates)
         m.addAction(_("Über TuxoTacho"), self.about)
 
     def show_all_violations(self):
@@ -2318,7 +2320,7 @@ class MainWindow(QMainWindow):
         slot(result, err)
 
     def check_updates(self, quiet: bool = False):
-        if quiet and not self.cfg.get("update_check", True):
+        if updater.in_flatpak() or (quiet and not self.cfg.get("update_check", True)):
             return
         self._run_update_worker(UpdateWorker(), lambda rel, err: self._update_found(rel, err, quiet))
 

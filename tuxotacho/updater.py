@@ -150,8 +150,15 @@ def windows_install_dir() -> Path | None:
     return root if (root / "TuxoTacho.exe").is_file() else None
 
 
+def in_flatpak() -> bool:
+    """Flatpak installs are updated by Flatpak itself, so the built-in updater stays off."""
+    return os.path.exists("/.flatpak-info")
+
+
 def install_mode() -> str:
     import sys
+    if in_flatpak():
+        return "flatpak"
     if sys.platform == "win32":
         return "windows" if windows_install_dir() else "source"
     if os.environ.get("APPIMAGE"):
@@ -262,6 +269,8 @@ def install_package(rel: Release, kind: str) -> Path:
 def install(rel: Release) -> Path:
     """Install the release in the way TuxoTacho is installed. Raises UpdateError."""
     mode = install_mode()
+    if mode == "flatpak":
+        raise UpdateError(_("Flatpak-Installationen werden über Flatpak aktualisiert."))
     if mode == "appimage":
         return install_appimage(rel)
     if mode == "source":

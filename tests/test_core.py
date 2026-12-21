@@ -346,6 +346,17 @@ def test_update_assets_and_package_commands(monkeypatch):
     assert updater.package_command("rpm", Path("/t/p.rpm"))[0] == "dnf"
 
 
+def test_flatpak_disables_updater(monkeypatch):
+    import pytest
+    from tuxotacho import updater
+    real_exists = updater.os.path.exists
+    monkeypatch.setattr(updater.os.path, "exists", lambda p: p == "/.flatpak-info" or real_exists(p))
+    assert updater.in_flatpak()
+    assert updater.install_mode() == "flatpak"
+    with pytest.raises(updater.UpdateError):
+        updater.install(updater.Release("9.9.9", "v9.9.9", "x", "https://h/s.tar.gz"))
+
+
 def test_departure_check_hint():
     day = [("A", 5 / 60), ("L", 4), ("R", 0.75), ("L", 4), ("A", 0.5), ("R", 15)]
     ok = [("A", 0.25), ("L", 4), ("R", 0.75), ("L", 4), ("A", 0.5), ("R", 14.5)]
