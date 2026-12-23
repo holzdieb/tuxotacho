@@ -30,6 +30,7 @@ class Settings:
     shift_end_rest_min: int = 7 * H       # a rest of this length ends a working day
     check_arbzg: bool = True
     international_derogation: bool = False  # Art. 8(6) 2nd subpara: 2 reduced weekly rests abroad
+    establishment: str = ""               # state of the employer's establishment ("" = card issuing state)
     passenger_12day: bool = False         # Art. 8(6a): int. occasional passenger transport, 12 x 24 h
     download_interval_days: int = 28
     departure_check_min: int = 10         # other work before the first drive of a shift; 0 = off
@@ -517,14 +518,22 @@ def check_weekly(an: Analysis, segs: list[Segment], blocks: list[RestBlock], st:
             "VSI" if ex >= 12 * H else ("SI" if ex >= 3 * H else "MI"), legal,
             _('Seit {0:%d.%m.%Y %H:%M} keine wöchentliche Ruhezeit (mind. 24 h) aufgezeichnet.').format(last.end)))
     # two reduced weekly rests in a row
-    for prev, nxt in zip(weekly, weekly[1:]):
+    for i, (prev, nxt) in enumerate(zip(weekly, weekly[1:])):
         if prev.rest < 45 * H and nxt.rest < 45 * H:
             if st.international_derogation:
-                continue
+                hint = derogation_check(an, weekly, blocks, i, st, data_end)
+                if hint is None:
+                    continue
+                if hint.category == "INFO":
+                    an.violations.append(hint)
+                    continue
+                reason = hint.text
+            else:
+                reason = _("(Ausnahme für den grenzüberschreitenden Güterverkehr in Extras › Regelwerke wählen.)")
             an.violations.append(Violation(
                 "561-8.6", _("Zwei reduzierte wöchentliche Ruhezeiten hintereinander"), nxt.start, nxt.end,
                 nxt.rest, 45 * H, cat_below(nxt.rest, 42, 36) if nxt.rest < 42 * H else "MI", legal,
-                _('Wöchentliche Ruhezeiten {0} h und {1} h: in zwei aufeinanderfolgenden Wochen ist mindestens eine regelmäßige Ruhezeit (45 h) vorgeschrieben. (Ausnahme für den grenzüberschreitenden Güterverkehr in den Einstellungen.)').format(fmt_minutes(prev.rest), fmt_minutes(nxt.rest))))
+                _('Wöchentliche Ruhezeiten {0} h und {1} h: in zwei aufeinanderfolgenden Wochen ist mindestens eine regelmäßige Ruhezeit (45 h) vorgeschrieben.').format(fmt_minutes(prev.rest), fmt_minutes(nxt.rest)) + " " + reason))
     # compensation of reduced weekly rests: before the end of the third following week
     for wr in weekly:
         if wr.rest >= 45 * H:
@@ -558,6 +567,89 @@ def check_weekly(an: Analysis, segs: list[Segment], blocks: list[RestBlock], st:
                 "561-8.6b", _("Reduzierte wöchentliche Ruhezeit nicht ausgeglichen"), wr.start, deadline,
                 deficit, 0, "SI", _("Art. 8 Abs. 6 VO (EG) 561/2006"),
                 _('Für die reduzierte wöchentliche Ruhezeit vom {0:%d.%m.%Y} ({1} h) wurde der Ausgleich von {2} h nicht bis {3:%d.%m.%Y} genommen.').format(wr.start, fmt_minutes(wr.rest), fmt_minutes(deficit), deadline)))
+
+
+# --- Art. 8(6) 2nd subparagraph: two reduced weekly rests abroad ----------------
+DEROGATION_FROM = datetime(2020, 8, 20, tzinfo=timezone.utc)   # Regulation (EU) 2020/1054
+COUNTRY_MAX_AGE = timedelta(days=3)
+
+
+def country_at(driver: DriverData, t: datetime) -> str | None:
+    """Country recorded last before t (place entry or border crossing), None if unknown."""
+    found = None
+    for when, country in driver.countries:
+        if when > t + timedelta(minutes=30):    # end-of-day entry is made right when the rest starts
+            break
+        found = (when, country)
+    if found is None or t - found[0] > COUNTRY_MAX_AGE:
+        return None
+    return found[1]
+
+
+def derogation_check(an: Analysis, weekly: list[RestBlock], blocks: list[RestBlock], i: int, st: Settings,
+                     data_end: datetime) -> Violation | None:
+    """Checks the derogation for the reduced weekly rests weekly[i] and weekly[i + 1].
+
+    None: derogation applies. INFO violation: cannot be decided (yet). Other category: the reason
+    in its text why the derogation does not apply.
+    """
+    prev, nxt = weekly[i], weekly[i + 1]
+    legal = _("Art. 8 Abs. 6 Unterabs. 2 und Abs. 7 VO (EG) 561/2006")
+
+    def fail(text):
+        return Violation("561-8.6", "", nxt.start, nxt.end, 0, 0, "SI", legal, text)
+
+    def info(text):
+        return Violation("561-8.6x", _("Zwei reduzierte Wochenruhezeiten: Ausnahme nicht prüfbar"), nxt.start,
+                         nxt.end, nxt.rest, 45 * H, "INFO", legal, text)
+
+    if prev.start < DEROGATION_FROM:
+        return fail(_("Die Ausnahme für den grenzüberschreitenden Güterverkehr gilt erst seit dem 20.08.2020."))
+    home = {c for c in (an.driver.nation, st.establishment) if c}
+    where = [country_at(an.driver, prev.start), country_at(an.driver, nxt.start)]
+    if None in where or not home:
+        return info(_('Wöchentliche Ruhezeiten {0} h und {1} h hintereinander. Die Ausnahme für den '
+                      'grenzüberschreitenden Güterverkehr kann nicht geprüft werden, weil die Karte für den Beginn '
+                      'der Ruhezeiten kein Land enthält. Gilt die Ausnahme nicht, ist das ein Verstoß gegen '
+                      'Art. 8 Abs. 6.').format(fmt_minutes(prev.rest), fmt_minutes(nxt.rest)))
+    inside = [c for c in where if c in home]
+    if inside:
+        return fail(_('Die Ausnahme gilt nur, wenn beide Ruhezeiten außerhalb des Niederlassungs- und Wohnsitzstaats '
+                      'beginnen; Beginn hier: {0} und {1}.').format(where[0], where[1]))
+    # every four consecutive weeks containing both rests: at least four weekly rests, two of them regular
+    pending = False
+    w0 = monday_of(nxt.start) - timedelta(weeks=3)
+    while w0 <= monday_of(prev.start):
+        w1 = w0 + timedelta(weeks=4)
+        if w1 > data_end or w0 < monday_of(an.period[0]):
+            pending = True
+        else:
+            inside_w = [b for b in weekly if w0 <= b.start < w1]
+            if len(inside_w) < 4 or sum(1 for b in inside_w if b.rest >= 45 * H) < 2:
+                return fail(_('In den vier Wochen ab {0:%d.%m.%Y} liegen {1} wöchentliche Ruhezeiten, davon {2} '
+                              'regelmäßige; nötig sind mindestens vier, davon zwei regelmäßige.').format(
+                    w0, len(inside_w), sum(1 for b in inside_w if b.rest >= 45 * H)))
+        w0 += timedelta(weeks=1)
+    # Art. 8(7): compensation for both before the next weekly rest (may be attached to it)
+    deficit = (45 * H - prev.rest) + (45 * H - nxt.rest)
+    following = weekly[i + 2] if i + 2 < len(weekly) else None
+    if following is None:
+        return info(_('Wöchentliche Ruhezeiten {0} h und {1} h im Ausland ({2}, {3}): der Ausgleich von {4} h muss vor '
+                      'der nächsten wöchentlichen Ruhezeit genommen werden – noch offen.').format(
+            fmt_minutes(prev.rest), fmt_minutes(nxt.rest), where[0], where[1], fmt_minutes(deficit)))
+    extra = max(0, following.rest - 45 * H)
+    for b in blocks:
+        if nxt.end <= b.start and b.end <= following.start and b.rest >= 9 * H:
+            extra += max(0, b.rest - 11 * H)
+    if extra < deficit:
+        return fail(_('Der Ausgleich von {0} h für beide reduzierten Ruhezeiten muss vor der nächsten wöchentlichen '
+                      'Ruhezeit genommen werden (Art. 8 Abs. 7); genommen: {1} h.').format(
+            fmt_minutes(deficit), fmt_minutes(extra)))
+    if pending:
+        return info(_('Wöchentliche Ruhezeiten {0} h und {1} h im Ausland ({2}, {3}). Ob in vier aufeinanderfolgenden '
+                      'Wochen vier Wochenruhen (davon zwei regelmäßige) liegen, ist mit den vorhandenen Daten noch '
+                      'nicht entscheidbar.').format(fmt_minutes(prev.rest), fmt_minutes(nxt.rest), where[0], where[1]))
+    return None
 
 
 # --- ArbZG -------------------------------------------------------------------

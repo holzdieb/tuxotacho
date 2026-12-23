@@ -4,6 +4,11 @@ Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg 
 
 ## Nächste Version
 
+- Ausnahme „zwei reduzierte Wochenruhezeiten hintereinander“ im grenzüberschreitenden Güterverkehr wird jetzt
+  geprüft statt pauschal erlaubt: erst ab 20.08.2020, beide Ruhezeiten müssen außerhalb von Sitzland des
+  Unternehmens und Wohnsitzland beginnen (Länder aus den Orten und Grenzübertritten der Karte), in jeden vier
+  Wochen vier Wochenruhen davon zwei regelmäßige, Ausgleich vor der nächsten Wochenruhe. Fehlen Länderdaten,
+  erscheint ein Hinweis. Sitz des Unternehmens unter Extras › Regelwerke wählen.
 - Auswertung: Eine Ruhezeit von 24 bis 45 h unter der Woche gilt nur noch als reduzierte Wochenruhe, wenn
   sie für die 6×24-Stunden-Regel nötig ist, sonst als lange tägliche Ruhezeit (kein Ausgleich nötig).
 - Einrichtungsassistent beim ersten Start (Sprache, Kartenleser testen, Regelwerk, Lohn und Cloud

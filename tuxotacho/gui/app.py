@@ -46,6 +46,7 @@ def make_settings(cfg: dict) -> Settings:
     st.unknown_as_rest = cfg.get("unknown_as_rest", True)
     st.check_arbzg = cfg.get("check_arbzg", True)
     st.international_derogation = cfg.get("international", False)
+    st.establishment = cfg.get("establishment", "")
     st.availability_as_break = cfg.get("availability_as_break", False)
     st.passenger_12day = cfg.get("transport", "goods") == "passenger_int"
     st.departure_check_min = int(cfg.get("departure_check", 10))
@@ -1475,6 +1476,12 @@ class RulesDialog(QDialog):
         ind.addWidget(self.intl)
         v.addLayout(ind)
         v.addWidget(self.pax)
+        self.establishment = establishment_combo(cfg)
+        est = QHBoxLayout()
+        est.addSpacing(24)
+        est.addWidget(QLabel(_("Sitz des Unternehmens")))
+        est.addWidget(self.establishment, 1)
+        v.addLayout(est)
         v.addSpacing(8)
         v.addWidget(QLabel("<b>Deutschland</b>"))
         self.arbzg = QCheckBox(_("Arbeitszeitgesetz (ArbZG §§ 3, 4, 21a) – für angestellte Fahrer"))
@@ -1487,7 +1494,22 @@ class RulesDialog(QDialog):
 
     def values(self) -> dict:
         return {"transport": "passenger_int" if self.pax.isChecked() else "goods",
-                "international": self.intl.isChecked(), "check_arbzg": self.arbzg.isChecked()}
+                "international": self.intl.isChecked(), "check_arbzg": self.arbzg.isChecked(),
+                "establishment": self.establishment.currentData()}
+
+
+def establishment_combo(cfg: dict) -> QComboBox:
+    """State of the employer's establishment, needed for the derogation for two reduced weekly rests abroad."""
+    from .. import codes
+    box = QComboBox()
+    box.addItem(_("wie Ausgabeland der Fahrerkarte"), "")
+    for abbr, name in codes.NATIONS:
+        if abbr:
+            box.addItem(f"{name} ({abbr})", abbr)
+    box.setCurrentIndex(max(0, box.findData(cfg.get("establishment", ""))))
+    box.setToolTip(_("Zwei reduzierte Wochenruhezeiten hintereinander sind im grenzüberschreitenden Güterverkehr nur "
+                     "erlaubt, wenn beide außerhalb des Sitzlandes des Unternehmens und des Wohnsitzlandes beginnen."))
+    return box
 
 
 class PayDialog(QDialog):

@@ -390,3 +390,47 @@ def test_long_rest_counts_as_reduced_weekly_rest_when_needed():
     iv = schedule(datetime(2026, 11, 2, 6, tzinfo=UTC), plan)
     an = analyse(load_bytes(card_file(iv)).to_driver(), now=NOW)
     assert [b.rest // 60 for b in an.weekly_rests][:1] == [30]
+
+
+def _two_reduced_abroad(start, country="F", compensate=True):
+    day = [("A", 0.5), ("L", 4), ("R", 0.75), ("L", 4), ("A", 0.5)]
+    plan = []
+    rests = [48, 48, 30, 30, 75 if compensate else 45, 48, 48]
+    for r in rests:
+        for _ in range(4):
+            plan += day + [("R", 14.25)]
+        plan += day + [("R", r)]
+    iv = schedule(start, plan)
+    driver = load_bytes(card_file(iv)).to_driver()
+    driver.nation = "D"
+    reduced = [b for b in analyse(driver, now=NOW).weekly_rests if b.rest < 45 * 60]
+    assert len(reduced) == 2
+    driver.countries = [(b.start - timedelta(minutes=1), country) for b in reduced]
+    return driver
+
+
+def _rules_86(driver, derogation=True):
+    st = Settings()
+    st.international_derogation = derogation
+    return [v.rule if v.category != "INFO" else (v.rule, "INFO") for v in analyse(driver, st, now=NOW).violations
+            if v.rule.startswith("561-8.6") and v.rule != "561-8.6b"]
+
+
+def test_two_reduced_weekly_rests_abroad_derogation():
+    start = datetime(2026, 3, 2, 6, tzinfo=UTC)
+    assert _rules_86(_two_reduced_abroad(start)) == []
+    assert _rules_86(_two_reduced_abroad(start), derogation=False) == ["561-8.6"]
+    assert _rules_86(_two_reduced_abroad(start, country="D")) == ["561-8.6"]
+    assert _rules_86(_two_reduced_abroad(start, compensate=False)) == ["561-8.6"]
+    no_data = _two_reduced_abroad(start)
+    no_data.countries = []
+    assert _rules_86(no_data) == [("561-8.6x", "INFO")]
+
+
+def test_derogation_only_from_20_august_2020():
+    # the first reduced rest starts 413:15 h after the start of the plan: 20.08.2020 11:15 / 13.08.2020 11:15
+    first = datetime(2020, 8, 3, 6, tzinfo=UTC)
+    reduced = [b for b in analyse(_two_reduced_abroad(first), now=NOW).weekly_rests if b.rest < 45 * 60]
+    assert reduced[0].start.date() == datetime(2020, 8, 20).date()
+    assert _rules_86(_two_reduced_abroad(datetime(2020, 8, 3, 6, tzinfo=UTC))) == []
+    assert _rules_86(_two_reduced_abroad(datetime(2020, 7, 27, 6, tzinfo=UTC))) == ["561-8.6"]

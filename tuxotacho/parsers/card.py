@@ -107,6 +107,12 @@ class CardFile:
         if dl:
             d.last_download = dl.get("last_download")
         d.download_time = self.download_time
+        d.nation = card.get("issuing_state", "") or ""
+        countries = [(p["time"], p["country"]) for p in (self.best("Places") or [])
+                     if p.get("time") and p.get("country") not in (None, "", "-")]
+        countries += [(b["time"], b["country_entered"]) for b in (self.best("Border_Crossings") or [])
+                      if b.get("time") and b.get("country_entered") not in (None, "", "-")]
+        d.countries = sorted(countries, key=lambda x: x[0])
         return d
 
 

@@ -112,6 +112,13 @@ class RulesPage(QWizardPage):
         ind.addWidget(self.intl)
         v.addLayout(ind)
         v.addWidget(self.pax)
+        from .app import establishment_combo
+        self.establishment = establishment_combo(cfg)
+        est = QHBoxLayout()
+        est.addSpacing(24)
+        est.addWidget(QLabel(_("Sitz des Unternehmens")))
+        est.addWidget(self.establishment, 1)
+        v.addLayout(est)
         v.addSpacing(12)
         self.arbzg = QCheckBox(_("Arbeitszeitgesetz (ArbZG §§ 3, 4, 21a) – für angestellte Fahrer"))
         self.arbzg.setChecked(cfg.get("check_arbzg", True))
@@ -121,7 +128,7 @@ class RulesPage(QWizardPage):
     def values(self) -> dict:
         return {"transport": "passenger_int" if self.pax.isChecked() else "goods",
                 "international": self.intl.isChecked() and self.goods.isChecked(),
-                "check_arbzg": self.arbzg.isChecked()}
+                "check_arbzg": self.arbzg.isChecked(), "establishment": self.establishment.currentData()}
 
 
 class PayPage(QWizardPage):
