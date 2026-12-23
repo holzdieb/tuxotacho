@@ -204,6 +204,27 @@ def rest_blocks(segs: list[Segment], st: Settings, ferries: list[datetime]) -> l
     return merged
 
 
+def select_weekly(blocks: list[RestBlock], st: Settings, origin: datetime) -> list[RestBlock]:
+    """Rests that count as weekly rest periods.
+
+    Every rest of 45 h or more is a regular weekly rest. A rest of 24 to 45 h is a reduced weekly
+    rest only if it is needed for Art. 8(6): if the next rest of 24 h or more still begins within
+    six 24-hour periods of the end of the previous weekly rest (or of the start of the data), the
+    shorter rest was just a long daily rest and needs no compensation.
+    """
+    cands = [b for b in blocks if b.rest >= 24 * H]
+    out: list[RestBlock] = []
+    ref_end, ref = origin, None
+    for i, c in enumerate(cands):
+        if c.rest < 45 * H and i + 1 < len(cands):
+            limit = 288 * H if st.passenger_12day and ref is not None and ref.rest >= 45 * H else 144 * H
+            if minutes_between(ref_end, cands[i + 1].start) <= limit:
+                continue
+        out.append(c)
+        ref_end, ref = c.end, c
+    return out
+
+
 # ---------------------------------------------------------------------------
 def analyse(driver: DriverData, st: Settings | None = None, now: datetime | None = None) -> Analysis:
     st = st or Settings()
@@ -219,6 +240,8 @@ def analyse(driver: DriverData, st: Settings | None = None, now: datetime | None
         an.period = (segs[0].start, data_end)
     ferries = [c.time for c in driver.conditions if c.code in (3, 4)]
     blocks = rest_blocks(segs, st, ferries)
+    first = next((s for s in segs if not is_rest(s, st)), segs[0])
+    an.weekly_rests = select_weekly(blocks, st, first.start)
 
     check_breaks(an, segs, st)
     build_shifts(an, segs, blocks, st, data_end)
@@ -376,7 +399,7 @@ def finish_shift(an: Analysis, segs, sh: Shift, st: Settings, ext_per_week: dict
         rest_end = min(b.end, data_end) if data_end is not None else b.end
         in_win = min(b.rest, minutes_between(b.start, min(rest_end, window_end)))
     sh.rest_in_window = in_win
-    weekly = b.rest >= 24 * H
+    weekly = any(w is b for w in an.weekly_rests)
     legal = _("Art. 8 Abs. 2 VO (EG) 561/2006")
     if sh.crew:
         if in_win >= 9 * H:
@@ -457,8 +480,7 @@ def check_weekly(an: Analysis, segs: list[Segment], blocks: list[RestBlock], st:
                 tot, 90 * H, cat_above(tot, 100, 105, 112.5), _("Art. 6 Abs. 3 VO (EG) 561/2006"),
                 _('Wochen ab {0:%d.%m.%Y} und {1:%d.%m.%Y}: zusammen {2} h (max. 90 h).').format(a.monday, b.monday, fmt_minutes(tot))))
 
-    weekly = [b for b in blocks if b.rest >= 24 * H]
-    an.weekly_rests = weekly
+    weekly = an.weekly_rests
     legal = _("Art. 8 Abs. 6 VO (EG) 561/2006")
     # six 24-hour periods (Art. 8(6a): twelve in international occasional passenger transport)
     def limit_after(prev: RestBlock) -> int:
@@ -515,7 +537,7 @@ def check_weekly(an: Analysis, segs: list[Segment], blocks: list[RestBlock], st:
                 continue
             if b.rest >= 45 * H:
                 excess = b.rest - 45 * H
-            elif b.rest >= 24 * H:
+            elif any(w is b for w in weekly):
                 excess = 0
             elif b.rest >= 9 * H:
                 excess = b.rest - 11 * H

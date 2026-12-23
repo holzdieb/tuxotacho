@@ -365,3 +365,28 @@ def test_cloud_dav_url():
     assert dav_url("cloud.example.de", "max") == "https://cloud.example.de/remote.php/dav/files/max/"
     assert dav_url("https://example.de/nextcloud/", "a b") == "https://example.de/nextcloud/remote.php/dav/files/a%20b/"
     assert dav_url("https://example.de/webdav", "u") == "https://example.de/webdav/"
+
+
+def test_long_rest_mid_week_is_daily_rest_when_not_needed():
+    day = [("A", 0.5), ("L", 4), ("R", 0.75), ("L", 4), ("A", 0.5)]
+    # job starts Monday; 25 h rest from Tuesday evening, regular weekend rest within 6 x 24 h
+    plan = day + [("R", 14.25)] + day + [("R", 25.25)] + day + [("R", 14.25)] + day + [("R", 62.25)]
+    iv = schedule(datetime(2026, 11, 2, 6, tzinfo=UTC), plan)
+    an = analyse(load_bytes(card_file(iv)).to_driver(), now=NOW)
+    assert len(an.weekly_rests) == 1 and an.weekly_rests[0].rest >= 62 * 60
+    assert not [v for v in an.violations if v.rule.startswith("561-8.6")]
+    assert not any("wöchentlich reduziert" in sh.rest_type for sh in an.shifts)
+
+
+def test_long_rest_counts_as_reduced_weekly_rest_when_needed():
+    day = [("A", 0.5), ("L", 4), ("R", 0.75), ("L", 4), ("A", 0.5)]
+    plan = []
+    for _ in range(5):
+        plan += day + [("R", 14.25)]
+    plan += [("R", 16)]                 # 30 h weekend rest = reduced weekly rest
+    for _ in range(6):
+        plan += day + [("R", 14.25)]
+    plan += [("R", 50)]
+    iv = schedule(datetime(2026, 11, 2, 6, tzinfo=UTC), plan)
+    an = analyse(load_bytes(card_file(iv)).to_driver(), now=NOW)
+    assert [b.rest // 60 for b in an.weekly_rests][:1] == [30]
