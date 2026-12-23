@@ -594,7 +594,7 @@ def derogation_check(an: Analysis, weekly: list[RestBlock], blocks: list[RestBlo
     in its text why the derogation does not apply.
     """
     prev, nxt = weekly[i], weekly[i + 1]
-    legal = _("Art. 8 Abs. 6 Unterabs. 2 und Abs. 7 VO (EG) 561/2006")
+    legal = _("Art. 8 Abs. 6 Unterabs. 2 und Abs. 6b VO (EG) 561/2006")
 
     def fail(text):
         return Violation("561-8.6", "", nxt.start, nxt.end, 0, 0, "SI", legal, text)
@@ -630,7 +630,7 @@ def derogation_check(an: Analysis, weekly: list[RestBlock], blocks: list[RestBlo
                               'regelmäßige; nötig sind mindestens vier, davon zwei regelmäßige.').format(
                     w0, len(inside_w), sum(1 for b in inside_w if b.rest >= 45 * H)))
         w0 += timedelta(weeks=1)
-    # Art. 8(7): compensation for both before the next weekly rest (may be attached to it)
+    # Art. 8(6b): compensation for both before the next weekly rest (may be attached to it)
     deficit = (45 * H - prev.rest) + (45 * H - nxt.rest)
     following = weekly[i + 2] if i + 2 < len(weekly) else None
     if following is None:
@@ -643,7 +643,7 @@ def derogation_check(an: Analysis, weekly: list[RestBlock], blocks: list[RestBlo
             extra += max(0, b.rest - 11 * H)
     if extra < deficit:
         return fail(_('Der Ausgleich von {0} h für beide reduzierten Ruhezeiten muss vor der nächsten wöchentlichen '
-                      'Ruhezeit genommen werden (Art. 8 Abs. 7); genommen: {1} h.').format(
+                      'Ruhezeit genommen werden (Art. 8 Abs. 6b); genommen: {1} h.').format(
             fmt_minutes(deficit), fmt_minutes(extra)))
     if pending:
         return info(_('Wöchentliche Ruhezeiten {0} h und {1} h im Ausland ({2}, {3}). Ob in vier aufeinanderfolgenden '

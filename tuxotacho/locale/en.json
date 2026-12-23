@@ -959,18 +959,18 @@
  "Karte erkannt – der Kartenleser funktioniert.": "Card detected – the card reader works.",
  "Einrichtungsassistent …": "Setup assistant …",
  "Die neue Sprache gilt nach einem Neustart von TuxoTacho.": "The new language takes effect after restarting TuxoTacho.",
- "Art. 8 Abs. 6 Unterabs. 2 und Abs. 7 VO (EG) 561/2006": "Art. 8(6) 2nd subpara. and 8(7) Reg. (EC) 561/2006",
  "Zwei reduzierte Wochenruhezeiten: Ausnahme nicht prüfbar": "Two reduced weekly rests: derogation cannot be checked",
  "Die Ausnahme für den grenzüberschreitenden Güterverkehr gilt erst seit dem 20.08.2020.": "The derogation for international goods transport applies only since 20.08.2020.",
  "(Ausnahme für den grenzüberschreitenden Güterverkehr in Extras › Regelwerke wählen.)": "(Derogation for international goods transport under Tools › Choose rules.)",
  "Wöchentliche Ruhezeiten {0} h und {1} h hintereinander. Die Ausnahme für den grenzüberschreitenden Güterverkehr kann nicht geprüft werden, weil die Karte für den Beginn der Ruhezeiten kein Land enthält. Gilt die Ausnahme nicht, ist das ein Verstoß gegen Art. 8 Abs. 6.": "Weekly rests of {0} h and {1} h in a row. The derogation for international goods transport cannot be checked because the card holds no country for the start of the rests. If the derogation does not apply, this infringes Art. 8(6).",
  "Die Ausnahme gilt nur, wenn beide Ruhezeiten außerhalb des Niederlassungs- und Wohnsitzstaats beginnen; Beginn hier: {0} und {1}.": "The derogation applies only if both rests start outside the state of establishment and of residence; started here in: {0} and {1}.",
  "Wöchentliche Ruhezeiten {0} h und {1} h im Ausland ({2}, {3}): der Ausgleich von {4} h muss vor der nächsten wöchentlichen Ruhezeit genommen werden – noch offen.": "Weekly rests of {0} h and {1} h abroad ({2}, {3}): the compensation of {4} h must be taken before the next weekly rest – still open.",
- "Der Ausgleich von {0} h für beide reduzierten Ruhezeiten muss vor der nächsten wöchentlichen Ruhezeit genommen werden (Art. 8 Abs. 7); genommen: {1} h.": "The compensation of {0} h for both reduced rests must be taken before the next weekly rest (Art. 8(7)); taken: {1} h.",
  "Wöchentliche Ruhezeiten {0} h und {1} h im Ausland ({2}, {3}). Ob in vier aufeinanderfolgenden Wochen vier Wochenruhen (davon zwei regelmäßige) liegen, ist mit den vorhandenen Daten noch nicht entscheidbar.": "Weekly rests of {0} h and {1} h abroad ({2}, {3}). Whether four consecutive weeks contain four weekly rests (two of them regular) cannot be decided with the data yet.",
  "In den vier Wochen ab {0:%d.%m.%Y} liegen {1} wöchentliche Ruhezeiten, davon {2} regelmäßige; nötig sind mindestens vier, davon zwei regelmäßige.": "The four weeks from {0:%d.%m.%Y} contain {1} weekly rests, {2} of them regular; at least four are needed, two of them regular.",
  "Wöchentliche Ruhezeiten {0} h und {1} h: in zwei aufeinanderfolgenden Wochen ist mindestens eine regelmäßige Ruhezeit (45 h) vorgeschrieben.": "Weekly rests {0} h and {1} h: in two consecutive weeks at least one regular weekly rest (45 h) is required.",
  "wie Ausgabeland der Fahrerkarte": "same as the issuing state of the driver card",
  "Zwei reduzierte Wochenruhezeiten hintereinander sind im grenzüberschreitenden Güterverkehr nur erlaubt, wenn beide außerhalb des Sitzlandes des Unternehmens und des Wohnsitzlandes beginnen.": "Two reduced weekly rests in a row are allowed in international goods transport only if both start outside the state of establishment and the state of residence.",
- "Sitz des Unternehmens": "Employer established in"
+ "Sitz des Unternehmens": "Employer established in",
+ "Art. 8 Abs. 6 Unterabs. 2 und Abs. 6b VO (EG) 561/2006": "Art. 8(6) 2nd subpara. and 8(6b) Reg. (EC) 561/2006",
+ "Der Ausgleich von {0} h für beide reduzierten Ruhezeiten muss vor der nächsten wöchentlichen Ruhezeit genommen werden (Art. 8 Abs. 6b); genommen: {1} h.": "The compensation of {0} h for both reduced rests must be taken before the next weekly rest (Art. 8(6b)); taken: {1} h."
 }
