@@ -4,6 +4,8 @@ Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg 
 
 ## Nächste Version
 
+- Auswertung: Eine Ruhezeit von 24 bis 45 h unter der Woche gilt nur noch als reduzierte Wochenruhe, wenn
+  sie für die 6×24-Stunden-Regel nötig ist, sonst als lange tägliche Ruhezeit (kein Ausgleich nötig).
 - Einrichtungsassistent beim ersten Start (Sprache, Kartenleser testen, Regelwerk, Lohn und Cloud
   freiwillig, Auslesen/Download-Vermerk/Updates). Erneut aufrufbar über Hilfe › Einrichtungsassistent.
 - Archivliste aus der Seitenleiste entfernt, sie öffnet sich jetzt über „Archiv“ in der Symbolleiste
