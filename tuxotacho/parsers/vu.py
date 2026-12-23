@@ -76,6 +76,8 @@ class VuFile:
                     sur, first = _("Ohne Karte"), _('(Fahrzeug {0})').format(self.vehicle)
                 per_card[num] = DriverData(card_number=num, surname=sur, first_names=first,
                                            source=_('Fahrtenschreiber {0}').format(self.vehicle))
+                from ..signature import verify
+                per_card[num].signature = verify(self).label
             return per_card[num]
 
         iw_all = []

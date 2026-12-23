@@ -37,7 +37,11 @@ unter *Extras › Einstellungen › Sprache / Language* (wirkt nach einem Neusta
   max. 3×, geteilt 3 + 9 h, 24-h-Zeitraum, Mehrfahrerbetrieb 9 h in 30 h),
   Fähre/Zug, Out of scope, wöchentliche Ruhezeit (45 h / 24 h, 6×24-h-Regel,
   zwei Wochen, Ausgleich bis Ende der dritten Folgewoche).
-  Einstufung als MSI / VSI / SI / MI nach Anhang III RL 2006/22/EG.
+  Einstufung als MSI / VSI / SI / MI nach Anhang III RL 2006/22/EG in der Fassung der Delegierten
+  RL (EU) 2024/846.
+- **Signaturprüfung**: Die Signaturen von Fahrerkarten- und Fahrtenschreiber-Dateien werden gegen die
+  europäischen Wurzelschlüssel (ERCA, veröffentlicht von der Gemeinsamen Forschungsstelle der EU) geprüft.
+  Angezeigt wird „gültig“, „ungültig“ (Datei verändert oder beschädigt) oder „nicht geprüft“.
 - **Cloud-Abgleich** mit Nextcloud, ownCloud oder jedem WebDAV-Server (Extras › Cloud einrichten): Das Archiv
   wird beim Start und nach jedem Auslesen abgeglichen. Neue Dateien gehen hoch, Dateien anderer Rechner kommen
   herunter, gelöscht wird nichts. Bitte ein App-Passwort verwenden; es steht in der Einstellungsdatei (nur für
@@ -138,7 +142,8 @@ Archiv: `~/TuxoTacho/Archiv` (änderbar in den Einstellungen oder über `TUXOTAC
 
 - Berechnet wird in UTC wie im Fahrtenschreiber, angezeigt in der eingestellten Zeitzone.
 - Zeiten ohne Daten (Karte nicht gesteckt, kein Nachtrag) gelten standardmäßig als Ruhezeit.
-- Die Prüfung der Signaturen gegen die europäischen Wurzelzertifikate ist noch nicht eingebaut.
+- Die Signaturprüfung für Fahrtenschreiber-Dateien ist noch nicht mit echten Gerätedateien bestätigt.
+  Passt keine einzige Blocksignatur, zeigt TuxoTacho deshalb „nicht geprüft“ statt „ungültig“.
 - Das Programm ist eine Hilfe und ersetzt keine rechtliche Prüfung.
 
 ## Copyright und Lizenz

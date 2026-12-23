@@ -238,7 +238,7 @@ def test_passenger_12_day_rule():
     from tuxotacho.analysis.engine import analyse, Settings
     from tuxotacho.parsers import load_bytes
     from builder import card_file, schedule
-    t0 = datetime(2026, 9, 5, 0, tzinfo=timezone.utc)
+    t0 = datetime(2026, 9, 5, 6, tzinfo=timezone.utc)   # driving starts 06:00 local time (CEST)
     plan = [("R", 46)]
     for _ in range(9):                       # 9 working days without weekly rest
         plan += [("L", 4), ("R", 0.75), ("L", 3), ("R", 16.25)]
@@ -249,6 +249,27 @@ def test_passenger_12_day_rule():
            and "reduziert" not in v.title]
     assert goods
     assert not pax
+
+
+def test_12_day_rule_night_driving():
+    # same plan, but driving starts at 23:00 local time: 4 h at night without a break (Art. 8(6a)(d), row E7)
+    t0 = datetime(2026, 9, 5, 0, tzinfo=UTC)
+    plan = [("R", 46)]
+    for _i in range(9):
+        plan += [("L", 4), ("R", 0.75), ("L", 3), ("R", 16.25)]
+    plan += [("R", 70)]
+    d = load_bytes(card_file(schedule(t0, plan))).to_driver()
+    night = [v for v in analyse(d, Settings(passenger_12day=True)).violations if "nachts" in v.title
+             or "night" in v.title]
+    assert night and night[0].category == "SI"
+    assert not [v for v in analyse(d, Settings()).violations if "nachts" in v.title or "night" in v.title]
+
+
+def test_severity_rows_2024_846():
+    from tuxotacho.analysis.engine import cat_below
+    # D1-D3 daily rest 11 h, D4-D6 reduced 9 h
+    assert [cat_below(x * 60, 10, 8.5) for x in (10.5, 9, 8)] == ["MI", "SI", "VSI"]
+    assert [cat_below(x * 60, 8, 7) for x in (8.5, 7.5, 6.5)] == ["MI", "SI", "VSI"]
 
 
 def test_english_catalogue_keeps_placeholders():
@@ -434,3 +455,101 @@ def test_derogation_only_from_20_august_2020():
     assert reduced[0].start.date() == datetime(2020, 8, 20).date()
     assert _rules_86(_two_reduced_abroad(datetime(2020, 8, 3, 6, tzinfo=UTC))) == []
     assert _rules_86(_two_reduced_abroad(datetime(2020, 7, 27, 6, tzinfo=UTC))) == ["561-8.6"]
+
+
+# --- signature check ---------------------------------------------------------------
+def _tlv_items(raw):
+    pos, out = 0, []
+    while pos + 5 <= len(raw):
+        fid, app, n = int.from_bytes(raw[pos:pos + 2], "big"), raw[pos + 2], int.from_bytes(raw[pos + 3:pos + 5], "big")
+        out.append((fid, app, raw[pos + 5:pos + 5 + n]))
+        pos += 5 + n
+    return out
+
+
+def _tlv(fid, app, v):
+    return fid.to_bytes(2, "big") + bytes([app]) + len(v).to_bytes(2, "big") + v
+
+
+def _g1_keys():
+    import hashlib
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from tuxotacho import signature as S
+
+    def new(ref):
+        k = rsa.generate_private_key(public_exponent=65537, key_size=1024)
+        pn = k.private_numbers()
+        return k, S.RsaKey(ref, pn.public_numbers.n, pn.public_numbers.e), pn.d
+
+    def cert(ca, ca_d, key):
+        c = (b"\x01" + ca.ref + b"\x00" * 7 + b"\xff" * 4 + key.ref + key.n.to_bytes(128, "big")
+             + key.e.to_bytes(8, "big"))
+        sr = b"\x6a" + c[:106] + hashlib.sha1(c).digest() + b"\xbc"
+        return pow(int.from_bytes(sr, "big"), ca_d, ca.n).to_bytes(128, "big") + c[106:] + ca.ref
+    return new, cert
+
+
+def test_signature_gen1_card_valid_and_tampered(monkeypatch):
+    import pytest
+    pytest.importorskip("cryptography")
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding
+    from tuxotacho import signature as S
+    new, cert = _g1_keys()
+    _rk, root, root_d = new(b"TESTROOT")
+    _mk, ms, ms_d = new(b"TESTMSCA")
+    card_priv, card, _cd = new(b"TESTCARD")
+    monkeypatch.setattr(S, "ROOT_G1", root)
+    plain = card_file(normal_week(datetime(2026, 11, 2, 6, tzinfo=UTC)))
+    out = b""
+    for fid, app, v in _tlv_items(plain):
+        if app in (1, 3):
+            continue                       # the builder's dummy signatures
+        out += _tlv(fid, app, v)
+        if app == 0 and fid not in (0x0002, 0x0005) and fid < 0xC100:
+            out += _tlv(fid, 1, card_priv.sign(v, padding.PKCS1v15(), hashes.SHA1()))
+    out += _tlv(0xC108, 0, cert(root, root_d, ms)) + _tlv(0xC100, 0, cert(ms, ms_d, card))
+    res = S.verify_card(load_bytes(out))
+    assert res.status == S.VALID and res.checked > 3, (res.failed, res.notes)
+    # change one byte of the activity data
+    i = out.index(b"\x05\x04\x00") + 20
+    bad = out[:i] + bytes([out[i] ^ 1]) + out[i + 1:]
+    res = S.verify_card(load_bytes(bad))
+    assert res.status == S.INVALID and res.failed
+    # unknown root: not checked, never "invalid"
+    monkeypatch.setattr(S, "ROOT_G1", S.RsaKey(b"OTHERKEY", root.n, root.e))
+    assert S.verify_card(load_bytes(bad)).status == S.UNCHECKED
+
+
+def test_signature_gen2_ecdsa_and_certificates():
+    import os
+    import pytest
+    pytest.importorskip("cryptography")
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+    from tuxotacho import signature as S
+    for oid, curve, h in (("1.3.36.3.3.2.8.1.1.7", ec.BrainpoolP256R1(), hashes.SHA256()),
+                          ("1.3.36.3.3.2.8.1.1.11", ec.BrainpoolP384R1(), hashes.SHA384()),
+                          ("1.3.36.3.3.2.8.1.1.13", ec.BrainpoolP512R1(), hashes.SHA512()),
+                          ("1.2.840.10045.3.1.7", ec.SECP256R1(), hashes.SHA256()),
+                          ("1.3.132.0.34", ec.SECP384R1(), hashes.SHA384()),
+                          ("1.3.132.0.35", ec.SECP521R1(), hashes.SHA512())):
+        k = ec.generate_private_key(curve)
+        data = os.urandom(200)
+        r, s = decode_dss_signature(k.sign(data, ec.ECDSA(h)))
+        L = (k.curve.key_size + 7) // 8
+        sig = r.to_bytes(L, "big") + s.to_bytes(L, "big")
+        pt = k.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        assert S.ecdsa_verify(oid, pt, data, sig)
+        assert not S.ecdsa_verify(oid, pt, data + b"!", sig)
+    # the built-in ERCA Gen2 root certificate is self-signed
+    root = S.g2_parse_certificate(S.ERCA_G2_ROOT1)
+    assert root.car == root.key.ref and S.g2_check(root, [root.key]) is not None
+
+
+def test_signature_demo_vu_is_unchecked_not_invalid():
+    from tuxotacho import signature as S
+    for raw in (vu_gen1(normal_week(datetime(2026, 11, 2, 6, tzinfo=UTC))),
+                vu_gen2(normal_week(datetime(2026, 11, 2, 6, tzinfo=UTC)))):
+        assert S.verify(load_bytes(raw)).status == S.UNCHECKED

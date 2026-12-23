@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import __version__
 from .analysis.engine import analyse, Settings
+from .signature import verify
 from .binreader import to_jsonable
 from .model import fmt_minutes
 from .parsers import load_file, CardFile, VuFile, ParseError
@@ -54,6 +55,8 @@ def cmd_info(args):
         if days:
             print(_('  Tätigkeitsdaten: {0} Tage, {1:%d.%m.%Y} – {2:%d.%m.%Y}').format(len(days), days[0].date, days[-1].date))
         print(_('  Ereignisse: {0}, Störungen: {1}, Fahrzeuge: {2}').format(len(p.best('Events_Data') or []), len(p.best('Faults_Data') or []), len(p.best('Vehicles_Used') or [])))
+        sig = verify(p)
+        print(_('  Signaturen: {0}. {1}').format(sig.label, sig.detail))
     else:
         print(_('Fahrtenschreiber  {0}').format(p.generation_label))
         ident = p.technical.get("identification", {})
@@ -61,6 +64,8 @@ def cmd_info(args):
         print(_('  Fahrzeug:   {0}  FIN {1}').format(p.vehicle, p.overview.get('vin', '')))
         print(_('  Zeitraum:   {0} – {1}').format(fdt(p.overview.get('downloadable_from'), tz), fdt(p.overview.get('downloadable_to'), tz)))
         print(_('  Tage: {0}, Ereignisse: {1}, Störungen: {2}').format(len(p.activities), len(p.events['events']), len(p.events['faults'])))
+        sig = verify(p)
+        print(_('  Signaturen: {0}. {1}').format(sig.label, sig.detail))
         for d in p.drivers():
             print(_('  Fahrer: {0} ({1})').format(d.display_name, d.card_number or 'ohne Karte'))
     for e in p.errors:

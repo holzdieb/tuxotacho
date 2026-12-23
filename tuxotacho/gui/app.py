@@ -34,6 +34,8 @@ from ..parsers import load_file, load_bytes, CardFile, VuFile, ParseError
 from ..parsers.card import FILE_TITLES
 from ..parsers.vu import BLOCK_TITLES
 from ..report import html_report, CAT_COLORS, CAT_LABELS, tzinfo, fdt
+from ..signature import verify as verify_signatures, VALID as SIG_VALID, INVALID as SIG_INVALID
+from html import escape
 from .widgets import TimelineWidget, SpeedChart, OverviewStrip, SpanChart
 
 ACCENT = "#0b7a75"
@@ -50,6 +52,7 @@ def make_settings(cfg: dict) -> Settings:
     st.availability_as_break = cfg.get("availability_as_break", False)
     st.passenger_12day = cfg.get("transport", "goods") == "passenger_int"
     st.departure_check_min = int(cfg.get("departure_check", 10))
+    st.local_tz = cfg.get("tz", "Europe/Berlin")
     if st.passenger_12day:
         st.international_derogation = False
     return st
@@ -335,6 +338,15 @@ def badge_row(counts: dict, on_click=None) -> QWidget:
     return w
 
 
+def sig_pairs(obj) -> list:
+    """Info rows for the signature check (card or vehicle unit file)."""
+    sig = verify_signatures(obj)
+    rows = [(_("Signaturen"), sig.label)]
+    if sig.status != SIG_VALID and sig.detail:
+        rows.append((_("Hinweis"), sig.detail))
+    return rows
+
+
 def objection_text(v) -> str:
     """What exactly is objected: actual vs. allowed value."""
     if v.rule == "DL-28":
@@ -453,6 +465,7 @@ class DriverView(QWidget):
                       (_("Gültig seit"), fmt_value(c.get("validity_begin"), tz)[:10]),
                       (_("Gültig bis"), fmt_value(c.get("expiry_date"), tz)[:10]),
                       (_("Generation"), self.card.generation_label)]
+            pairs += sig_pairs(self.card)
             lic = self.card.best("Driving_Licence_Info") or {}
             if lic:
                 pairs += [(_("## Führerschein"), ""), (_("Nummer"), lic.get("number", "-")),
@@ -874,6 +887,7 @@ class VuView(QWidget):
                  (_("Letzter Download"), fmt_value((o.get("last_download") or {}).get("time"), tz) + " " +
                   str((o.get("last_download") or {}).get("company", ""))),
                  (_("Gesteckte Karten"), _('Fahrer: {0}, Beifahrer: {1}').format((o.get('card_slots') or {}).get('driver', '-'), (o.get('card_slots') or {}).get('codriver', '-')))]
+        pairs += sig_pairs(vu)
         cal = t.get("calibrations") or []
         if cal:
             last = cal[-1]
@@ -882,6 +896,12 @@ class VuView(QWidget):
         self.info_title = (_('Fahrzeug {0}').format(vu.vehicle), _('Massenspeicher · {0}').format(vu.generation_label))
         if vu.errors:
             v.addWidget(QLabel(_("<span style='color:#c0392b'>Lesefehler: ") + "; ".join(vu.errors) + "</span>"))
+        sig = verify_signatures(vu)
+        sl = QLabel(_("<b>Signaturen:</b> {0}").format(escape(sig.label)) + "<br><span style='color:#555'>" + escape(sig.detail) + "</span>")
+        sl.setWordWrap(True)
+        if sig.status == SIG_INVALID:
+            sl.setStyleSheet("color:#c0392b")
+        v.addWidget(sl)
         v.addStretch(1)
         self.tabs.addTab(ov, _("Übersicht"))
 

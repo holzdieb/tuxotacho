@@ -36,7 +36,11 @@ The user interface is available in German and English. By default it follows the
   (56 h / 90 h), daily rest (11 h, reduced 9 h at most 3×, split 3 + 9 h, 24-hour period, multi-manning
   9 h in 30 h), ferry/train, out of scope, weekly rest (45 h / 24 h, 6×24 h rule, two weeks,
   compensation by the end of the third following week), optional 12-day rule for international
-  occasional passenger transport. Classified as MSI / VSI / SI / MI under Annex III Directive 2006/22/EC.
+  occasional passenger transport. Classified as MSI / VSI / SI / MI under Annex III Directive 2006/22/EC
+  as replaced by Delegated Directive (EU) 2024/846.
+- **Signature check**: the signatures of driver card and vehicle unit files are verified against the
+  European root keys (ERCA, published by the EU Joint Research Centre). The result is shown as "valid",
+  "invalid" (file changed or damaged) or "not checked".
 - **Cloud sync** with Nextcloud, ownCloud or any WebDAV server (Tools › Set up cloud): the archive is
   synchronised at start and after every download. New files go up, files from other computers come down,
   nothing is deleted. Use an app password; it is stored in the settings file (readable only by you).
@@ -146,7 +150,8 @@ Archive: `~/TuxoTacho/Archiv` (change it in the settings or with `TUXOTACHO_ARCH
 
 - Calculations are done in UTC like in the tachograph; times are shown in the configured time zone.
 - Periods without data (card not inserted, no manual entry) count as rest by default.
-- Verifying the signatures against the European root certificates is not built in yet.
+- The signature check for vehicle unit files has not yet been confirmed with real device files. If not a
+  single block signature matches, TuxoTacho therefore shows "not checked" instead of "invalid".
 - The program is an aid and does not replace a legal review.
 
 ## Copyright and licence

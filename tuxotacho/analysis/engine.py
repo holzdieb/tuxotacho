@@ -4,7 +4,8 @@
 
 Legal basis:
   * Regulation (EC) No 561/2006 as amended by Regulation (EU) 2020/1054 (mobility package)
-  * Categories of seriousness: Annex III Directive 2006/22/EC / Regulation (EU) 2016/403
+  * Categories of seriousness: Annex III Directive 2006/22/EC as replaced by
+    Delegated Directive (EU) 2024/846
       MSI = most serious, VSI = very serious, SI = serious, MI = minor infringement
   * German Arbeitszeitgesetz (ArbZG) §§ 3, 4, 21a for employed drivers
 
@@ -34,6 +35,7 @@ class Settings:
     passenger_12day: bool = False         # Art. 8(6a): int. occasional passenger transport, 12 x 24 h
     download_interval_days: int = 28
     departure_check_min: int = 10         # other work before the first drive of a shift; 0 = off
+    local_tz: str = "Europe/Berlin"       # for the 22:00–06:00 night period of Art. 8(6a)(d)
 
 
 @dataclass
@@ -252,6 +254,8 @@ def analyse(driver: DriverData, st: Settings | None = None, now: datetime | None
     check_data(an, segs, st, now)
     if st.departure_check_min > 0:
         check_departure(an, segs, st)
+    if st.passenger_12day:
+        check_night_12day(an, segs, st)
     an.violations.sort(key=lambda v: (v.start, v.rule))
     return an
 
@@ -409,7 +413,7 @@ def finish_shift(an: Analysis, segs, sh: Shift, st: Settings, ext_per_week: dict
             sh.rest_type = _("zu kurz")
             an.violations.append(Violation(
                 "561-8.5", _("Tägliche Ruhezeit im Mehrfahrerbetrieb zu kurz"), b.start, b.end, in_win, 9 * H,
-                cat_below(in_win, 7, 7), _("Art. 8 Abs. 5 VO (EG) 561/2006"),
+                cat_below(in_win, 8, 7), _("Art. 8 Abs. 5 VO (EG) 561/2006"),
                 _('Innerhalb von 30 h nach Schichtbeginn nur {0} h Ruhezeit (min. 9 h).').format(fmt_minutes(in_win))))
     elif sh.split_first is not None and in_win >= 9 * H:
         sh.rest_type = _("geteilt (3 + 9 h)")
@@ -424,18 +428,18 @@ def finish_shift(an: Analysis, segs, sh: Shift, st: Settings, ext_per_week: dict
         if reduced_since_weekly > 3:
             an.violations.append(Violation(
                 "561-8.4", _("Mehr als drei reduzierte tägliche Ruhezeiten"), b.start, b.end, in_win, 11 * H,
-                cat_below(in_win, 8.5, 8.5) if in_win < 10 * H else "MI", _("Art. 8 Abs. 4 VO (EG) 561/2006"),
+                cat_below(in_win, 10, 8.5), _("Art. 8 Abs. 4 VO (EG) 561/2006"),
                 _('{0}. reduzierte tägliche Ruhezeit ({1} h) zwischen zwei wöchentlichen Ruhezeiten; erlaubt sind höchstens drei.').format(reduced_since_weekly, fmt_minutes(in_win))))
     else:
         sh.rest_type = _("zu kurz")
         if sh.split_first is not None:
-            title, limit, cat = _("Geteilte tägliche Ruhezeit zu kurz (3 + 9 h)"), 9 * H, cat_below(in_win, 7, 7)
+            title, limit, cat = _("Geteilte tägliche Ruhezeit zu kurz (3 + 9 h)"), 9 * H, cat_below(in_win, 8, 7)
             txt = (_('Erster Teil {0} h, zweiter Teil innerhalb 24 h nur {1} h (min. 9 h).').format(fmt_minutes(sh.split_first.rest), fmt_minutes(in_win)))
         elif reduced_since_weekly >= 3:
-            title, limit, cat = _("Tägliche Ruhezeit zu kurz"), 11 * H, cat_below(in_win, 8.5, 8.5)
+            title, limit, cat = _("Tägliche Ruhezeit zu kurz"), 11 * H, cat_below(in_win, 10, 8.5)
             txt = (_('Nur {0} h Ruhezeit innerhalb von 24 h; die drei erlaubten Reduzierungen sind bereits verbraucht (min. 11 h).').format(fmt_minutes(in_win)))
         else:
-            title, limit, cat = _("Reduzierte tägliche Ruhezeit zu kurz"), 9 * H, cat_below(in_win, 7, 7)
+            title, limit, cat = _("Reduzierte tägliche Ruhezeit zu kurz"), 9 * H, cat_below(in_win, 8, 7)
             txt = _('Nur {0} h Ruhezeit innerhalb von 24 h nach Schichtbeginn (min. 9 h).').format(fmt_minutes(in_win))
         an.violations.append(Violation("561-8.2", title, b.start, b.end, in_win, limit, cat, legal, txt))
     if weekly:
@@ -506,7 +510,8 @@ def check_weekly(an: Analysis, segs: list[Segment], blocks: list[RestBlock], st:
             if not ok:
                 an.violations.append(Violation(
                     "561-8.6a", _("12-Tage-Regel: Ruhezeit danach zu kurz"), nxt.start, nxt.end, nxt.rest, 69 * H,
-                    "SI", _("Art. 8 Abs. 6a VO (EG) 561/2006"),
+                    "MI" if nxt.rest > 67 * H else ("SI" if nxt.rest > 65 * H else "VSI"),
+                    _("Art. 8 Abs. 6a VO (EG) 561/2006"),
                     _('Nach {0} h ohne Wochenruhe (12-Tage-Regel) müssen zwei regelmäßige wöchentliche Ruhezeiten folgen (oder eine regelmäßige und eine reduzierte mit Ausgleich). Aufgezeichnet: {1} h.').format(fmt_minutes(gap), fmt_minutes(nxt.rest))))
     if weekly and minutes_between(weekly[-1].end, data_end) > limit_after(weekly[-1]):
         last = weekly[-1]
@@ -560,12 +565,12 @@ def check_weekly(an: Analysis, segs: list[Segment], blocks: list[RestBlock], st:
         if deadline > data_end:
             an.violations.append(Violation(
                 "561-8.6b", _("Ausgleich für reduzierte Wochenruhezeit noch offen"), wr.start, deadline,
-                deficit, 0, "INFO", _("Art. 8 Abs. 6 VO (EG) 561/2006"),
+                deficit, 0, "INFO", _("Art. 8 Abs. 6 Unterabs. 3 VO (EG) 561/2006"),
                 _('Reduzierte wöchentliche Ruhezeit ({0} h): {1} h müssen bis {2:%d.%m.%Y} an eine Ruhezeit von mind. 9 h angehängt werden.').format(fmt_minutes(wr.rest), fmt_minutes(deficit), deadline)))
         else:
             an.violations.append(Violation(
                 "561-8.6b", _("Reduzierte wöchentliche Ruhezeit nicht ausgeglichen"), wr.start, deadline,
-                deficit, 0, "SI", _("Art. 8 Abs. 6 VO (EG) 561/2006"),
+                deficit, 0, "SI", _("Art. 8 Abs. 6 Unterabs. 3 VO (EG) 561/2006"),
                 _('Für die reduzierte wöchentliche Ruhezeit vom {0:%d.%m.%Y} ({1} h) wurde der Ausgleich von {2} h nicht bis {3:%d.%m.%Y} genommen.').format(wr.start, fmt_minutes(wr.rest), fmt_minutes(deficit), deadline)))
 
 
@@ -650,6 +655,59 @@ def derogation_check(an: Analysis, weekly: list[RestBlock], blocks: list[RestBlo
                       'Wochen vier Wochenruhen (davon zwei regelmäßige) liegen, ist mit den vorhandenen Daten noch '
                       'nicht entscheidbar.').format(fmt_minutes(prev.rest), fmt_minutes(nxt.rest), where[0], where[1]))
     return None
+
+
+# --- Art. 8(6a)(d): night driving under the 12-day derogation ------------------
+def night_minutes(s: Segment, tz) -> int:
+    """Minutes of a segment between 22:00 and 06:00 local time."""
+    tot, t = 0, s.start
+    while t < s.end:
+        loc = t.astimezone(tz)
+        if loc.hour >= 22 or loc.hour < 6:
+            day = loc.date() + timedelta(days=1) if loc.hour >= 22 else loc.date()
+            nxt, night = datetime(day.year, day.month, day.day, 6, tzinfo=tz), True
+        else:
+            nxt, night = datetime(loc.year, loc.month, loc.day, 22, tzinfo=tz), False
+        stop = min(s.end, nxt.astimezone(timezone.utc))
+        if night:
+            tot += minutes_between(t, stop)
+        t = stop
+    return tot
+
+
+def check_night_12day(an: Analysis, segs: list[Segment], st: Settings):
+    """While the 12-day derogation is used, a single driver may drive at most 3 h between 22:00 and 06:00
+    before taking a break (45 min, or 15 + 30 min as in Art. 7)."""
+    from zoneinfo import ZoneInfo
+    try:
+        tz = ZoneInfo(st.local_tz)
+    except Exception:
+        tz = timezone.utc
+    weekly = an.weekly_rests
+    for a, b in zip(weekly, weekly[1:]):
+        if minutes_between(a.end, b.start) <= 144 * H:
+            continue
+        acc, first15, start, flagged = 0, False, None, False
+        for s in segs:
+            if s.end <= a.end or s.start >= b.start:
+                continue
+            if s.activity == DRIVE and not s.crew:
+                n = night_minutes(s, tz)
+                if n and start is None:
+                    start = s.start
+                acc += n
+                if acc > 3 * H and not flagged:
+                    flagged = True
+                    an.violations.append(Violation(
+                        "561-8.6a", _("12-Tage-Regel: nachts mehr als 3 h ohne Pause gelenkt"), start, s.end, acc,
+                        3 * H, "VSI" if acc >= 4.5 * H else "SI", _("Art. 8 Abs. 6a Buchst. d VO (EG) 561/2006"),
+                        _('Bei Anwendung der 12-Tage-Regel sind zwischen 22 und 6 Uhr höchstens 3 h Lenkzeit vor '
+                          'einer Pause erlaubt; gelenkt: {0} h.').format(fmt_minutes(acc))))
+            elif is_rest(s, st):
+                if s.minutes >= 45 or (first15 and s.minutes >= 30):
+                    acc, first15, start, flagged = 0, False, None, False
+                elif s.minutes >= 15:
+                    first15 = True
 
 
 # --- ArbZG -------------------------------------------------------------------
@@ -753,7 +811,7 @@ def check_data(an: Analysis, segs: list[Segment], st: Settings, now: datetime | 
         if s.activity == UNKNOWN and s.minutes >= 60 and s is not segs[0] and s is not segs[-1]:
             an.violations.append(Violation(
                 "DATA-GAP", _("Zeitraum ohne Aufzeichnung"), s.start, s.end, s.minutes, 0, "INFO",
-                _("Art. 34 VO (EU) 165/2014"),
+                _("Art. 34 Abs. 3 VO (EU) 165/2014"),
                 _('{0} h ohne Kartendaten und ohne Nachtrag. Wird als Ruhezeit gewertet.').format(fmt_minutes(s.minutes))
                 if st.unknown_as_rest else _('{0} h ohne Kartendaten.').format(fmt_minutes(s.minutes))))
     drv = an.driver
@@ -766,12 +824,12 @@ def check_data(an: Analysis, segs: list[Segment], st: Settings, now: datetime | 
         if age > st.download_interval_days:
             an.violations.append(Violation(
                 "DL-28", _("Fahrerkarte nicht rechtzeitig ausgelesen"), drv.last_download, ref, age * 24 * H,
-                st.download_interval_days * 24 * H, "INFO", _("§ 4 Abs. 3 FPersV / VO (EU) 2016/799"),
+                st.download_interval_days * 24 * H, "INFO", _("§ 2 Abs. 5 FPersV"),
                 _('Vorheriger Download am {0:%d.%m.%Y}, {1} also {2} Tage später (spätestens alle {3} Tage).').format(drv.last_download, when, age, st.download_interval_days)))
     if drv.card_number == "" and drv.source.startswith("Fahrtenschreiber"):
         total = sum(s.minutes for s in segs if s.activity == DRIVE)
         if total:
             an.violations.append(Violation(
                 "165-34", _("Fahrten ohne gesteckte Fahrerkarte"), segs[0].start, segs[-1].end, total, 0, "VSI",
-                _("Art. 34 VO (EU) 165/2014"),
+                _("Art. 34 Abs. 1 VO (EU) 165/2014"),
                 _('Der Fahrtenschreiber hat {0} h Lenkzeit ohne Fahrerkarte aufgezeichnet.').format(fmt_minutes(total))))

@@ -107,6 +107,8 @@ class CardFile:
         if dl:
             d.last_download = dl.get("last_download")
         d.download_time = self.download_time
+        from ..signature import verify
+        d.signature = verify(self).label
         d.nation = card.get("issuing_state", "") or ""
         countries = [(p["time"], p["country"]) for p in (self.best("Places") or [])
                      if p.get("time") and p.get("country") not in (None, "", "-")]

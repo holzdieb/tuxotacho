@@ -4,6 +4,14 @@ Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg 
 
 ## Nächste Version
 
+- Signaturprüfung: Fahrerkarten- und Fahrtenschreiber-Dateien (1. und 2. Generation) werden gegen die
+  europäischen Wurzelschlüssel (ERCA) geprüft. Ergebnis „gültig“, „ungültig“ oder „nicht geprüft“ in der
+  Seitenleiste, in der Übersicht des Fahrzeugs, im Bericht und in `tuxotacho info`.
+- Schweregrade an Anhang III RL 2006/22/EG in der Fassung der Delegierten RL (EU) 2024/846 angepasst:
+  tägliche Ruhezeit unter 11 h (10–11 h MI, 8:30–10 h SI, darunter VSI), reduzierte, geteilte und
+  Mehrfahrer-Ruhezeit unter 9 h (8–9 h MI, 7–8 h SI, darunter VSI), Wochenruhe nach der 12-Tage-Regel
+  (67–69 h MI, 65–67 h SI, darunter VSI). Neu: 12-Tage-Regel, nachts (22–6 Uhr) höchstens 3 h Lenkzeit vor
+  einer Pause. Fundstellen korrigiert (Ausgleich Art. 8 Abs. 6 Unterabs. 3 bzw. Abs. 6b, § 2 Abs. 5 FPersV).
 - Ausnahme „zwei reduzierte Wochenruhezeiten hintereinander“ im grenzüberschreitenden Güterverkehr wird jetzt
   geprüft statt pauschal erlaubt: erst ab 20.08.2020, beide Ruhezeiten müssen außerhalb von Sitzland des
   Unternehmens und Wohnsitzland beginnen (Länder aus den Orten und Grenzübertritten der Karte), in jeden vier

@@ -90,6 +90,8 @@ def html_report(an: Analysis, tz_name: str = "Europe/Berlin", title_extra: str =
             (_("Geburtsdatum"), fdt(d.birth_date, tz) if d.birth_date else "-"),
             (_("Datenquelle"), d.source), (_("Zeitraum"), f"{fdt(p0, tz)} – {fdt(p1, tz)}"),
             (_("Letzter Karten-Download"), fdt(d.last_download, tz) if d.last_download else "-")]
+    if d.signature:
+        rows.append((_("Signaturen der Datei"), d.signature))
     for k, v in rows:
         h.append(_("<tr><td width='30%'><b>{0}</b></td><td>{1}</td></tr>").format(escape(k), escape(str(v))))
     h.append("</table>")
@@ -150,6 +152,6 @@ def html_report(an: Analysis, tz_name: str = "Europe/Berlin", title_extra: str =
             day = (day + timedelta(days=1, hours=2)).replace(hour=0)
         h.append("</table>")
     h.append(_("<p class='small'>Die Auswertung ist eine Hilfe für Fahrer und Unternehmen und ersetzt keine "
-             "rechtliche Prüfung. Kategorien nach Anhang III RL 2006/22/EG (VO (EU) 2016/403).</p>"))
+             "rechtliche Prüfung. Kategorien nach Anhang III RL 2006/22/EG in der Fassung der Delegierten RL (EU) 2024/846.</p>"))
     h.append("</body></html>")
     return "".join(h)

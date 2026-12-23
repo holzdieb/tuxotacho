@@ -62,7 +62,8 @@ class DriverData:
     source: str = ""
     last_download: datetime | None = None
     download_time: datetime | None = None   # when this file was downloaded (from file name), if known
-    nation: str = ""                        # card issuing state = state of normal residence
+    nation: str = ""
+    signature: str = ""          # result of the signature check, as text                        # card issuing state = state of normal residence
     countries: list = field(default_factory=list)   # (time, country) from places and border crossings
 
     @property
