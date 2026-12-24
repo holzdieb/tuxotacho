@@ -427,22 +427,22 @@ class TipsDialog(QDialog):
 
     def open_rule(self, url):
         t = self.tips[int(url.toString().split(":", 1)[1])]
-        since = self.scope.currentData()
-        cats = sorted({v.category for v in self.view.analysis.violations if v.rule in t.rules
-                       and (since is None or (v.end or v.start) > since)})
-        for c in cats:
-            ViolationsDialog(self.view, c, since).show()
+        ViolationsDialog(self.view, None, self.scope.currentData(), rules=set(t.rules), title=t.title).show()
 
 
 class ViolationsDialog(QDialog):
     """Nur die Beanstandungen einer Kategorie – mit genau dem betroffenen Zeitraum."""
 
-    def __init__(self, view, category: str, since=None):
+    def __init__(self, view, category: str, since=None, rules=None, title: str = ""):
         super().__init__(view)
         self.view, self.tz = view, view.win.tz
-        self.items = [v for v in view.analysis.violations if v.category == category
+        self.items = [v for v in view.analysis.violations if (category is None or v.category == category)
+                      and (rules is None or v.rule in rules)
                       and (since is None or (v.end or v.start) > since)]
-        self.setWindowTitle(_('{0} · {1} – {2} Beanstandungen').format(category, CAT_LABELS[category], len(self.items)))
+        if title:
+            self.setWindowTitle(_('{0} – {1} Fundstellen').format(title, len(self.items)))
+        else:
+            self.setWindowTitle(_('{0} · {1} – {2} Beanstandungen').format(category, CAT_LABELS[category], len(self.items)))
         self.resize(1100, 640)
         lay = QHBoxLayout(self)
         self.list = QListWidget()
