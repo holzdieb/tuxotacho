@@ -4,6 +4,7 @@ Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg 
 
 ## Nächste Version
 
+- Knopf „Auswertung und Tipps“ ist jetzt groß und farbig und nennt die Zahl der Vorschläge.
 - Auswertung und Tipps: „Fundstellen anzeigen“ zeigt nur noch die Stellen zu genau diesem Tipp.
 - Tipp „Lücken ohne Kartendaten“ richtiggestellt: Urlaub, Krankheit und freie Tage reicht es als
   Pause/Ruhezeit nachzutragen, „Andere Arbeit“ nur für Arbeit ohne Fahrzeug.

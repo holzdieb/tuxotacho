@@ -562,13 +562,22 @@ class DriverView(QWidget):
         v.addWidget(QLabel(_("<b>Verstöße seit dem letzten Download</b> (ab {0})").format(fdt(since, tz, '%d.%m.%Y %H:%M'))
                            if since else _("<b>Ergebnis der Auswertung</b>")))
         v.addWidget(badge_row(recent, lambda cat: ViolationsDialog(self, cat, self.since).show()))
-        tb = QPushButton(_("Auswertung und Tipps anzeigen …"))
+        from ..analysis.tips import tips as _tips, WARN
+        tl = _tips(an, since)
+        nw = sum(1 for t in tl if t.level == WARN)
+        tb = QPushButton("💡  " + (_("Auswertung und Tipps anzeigen – {0} Verbesserungsvorschläge").format(len(tl))
+                                    if nw else _("Auswertung und Tipps anzeigen")))
         tb.setToolTip(_("Was ist aufgefallen und was kann der Fahrer besser machen – in einfachen Worten."))
+        tb.setCursor(Qt.PointingHandCursor)
+        col = "#d35400" if nw else "#1e8a7a"
+        tb.setStyleSheet(f"QPushButton{{background:{col};color:white;font-weight:bold;font-size:12pt;"
+                         "border:none;border-radius:8px;padding:10px 16px;text-align:left}"
+                         "QPushButton:hover{background:#e67e22}" if nw else
+                         f"QPushButton{{background:{col};color:white;font-weight:bold;font-size:12pt;"
+                         "border:none;border-radius:8px;padding:10px 16px;text-align:left}"
+                         "QPushButton:hover{background:#26a69a}")
         tb.clicked.connect(self.show_tips)
-        row_ = QHBoxLayout()
-        row_.addWidget(tb)
-        row_.addStretch(1)
-        v.addLayout(row_)
+        v.addWidget(tb)
         low = [m for m in self.months if self.wage_check(m).status == "low"]
         if low:
             w_ = QLabel("<b>" + _("Mindestlohn unterschritten: {0}").format(
