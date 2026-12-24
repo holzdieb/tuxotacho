@@ -109,8 +109,10 @@ def tips(an: Analysis, since: datetime | None = None) -> list[Tip]:
     c = n("DATA-GAP")
     if c:
         out.append(Tip(NOTE, _("Lücken ohne Kartendaten"), _(
-            "{0}× fehlen Daten mitten im Zeitraum. Zeiten ohne Karte (Urlaub, Krankheit, Ruhe, Arbeit im Lager) "
-            "musst du beim nächsten Stecken als Nachtrag eingeben, sonst fehlen sie bei einer Kontrolle.").format(c), c,
+            "{0}× gibt es mitten im Zeitraum Zeiten ohne Kartendaten und ohne Nachtrag. Das lässt sich beim nächs"
+            "ten Stecken der Karte nachholen: Urlaub, Krankheit, freie Tage und Ruhe einfach als Pause/Ruhezeit ("
+            "Bett) nachtragen. Nur wenn du ohne Fahrzeug gearbeitet hast (z. B. im Lager), gehört das als „Andere"
+            " Arbeit“ in den Nachtrag. So ist die Lücke bei einer Kontrolle erklärt (Art. 34 Abs. 3 VO (EU) 165/2014).").format(c), c,
             ("DATA-GAP",)))
 
     c = n("DL-28")
