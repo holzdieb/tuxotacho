@@ -1,8 +1,11 @@
-# Änderungen
+# Versionshistorie
 
-Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg übernommen.
+Alle Änderungen an TuxoTacho, die neueste Version oben. Der Abschnitt einer Version wird beim Release
+automatisch als Text auf die Release-Seiten von [Codeberg](https://codeberg.org/holzdieb/tuxotacho/releases)
+und [GitHub](https://github.com/holzdieb/tuxotacho/releases) übernommen. Die Pakete der beiden neuesten
+Versionen liegen dort zum Herunterladen.
 
-## 0.9.12
+## 0.9.12 – 24.12.2026
 
 - Absturz behoben: Beanstandungen über mehr als 20 Tage (z. B. fehlender Ausgleich der Wochenruhe) ließen die
   Zeitleiste in der Detailansicht abstürzen.
@@ -13,7 +16,7 @@ Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg 
 - Nach einem Update zeigt TuxoTacho beim ersten Start, wo die Versionshinweise stehen (Links zur
   Release-Seite auf Codeberg und GitHub, bei der Quellinstallation auch der Text aus dem Changelog).
 
-## 0.9.11
+## 0.9.11 – 24.12.2026
 
 - Neuer Knopf „Auswertung und Tipps anzeigen“ in der Übersicht: Was aufgefallen ist und was der Fahrer
   besser machen kann, in einfachen Worten (Pausen beim Be-/Entladen, Bereitschaft statt Arbeit beim Warten,
@@ -50,7 +53,7 @@ Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg 
   schaltet zurück. Hinweise werden in der Anzahl mitgenannt.
 - Abfahrtskontrolle: Hinweistext nennt die Empfehlung 10 bis 15 Minuten statt einer Vorschrift.
 
-## 0.9.10
+## 0.9.10 – 20.12.2026
 
 - Hinweis auf eine möglicherweise fehlende Abfahrtskontrolle: zu wenig „Andere Arbeit“ vor der ersten
   Fahrt einer Schicht oder nach einem Fahrzeugwechsel. Mindestdauer unter Extras › Einstellungen
@@ -58,3 +61,44 @@ Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg 
 - Info-Fenster mit Link zu www.christiansblog.eu.
 - Windows: Hinweis zur SmartScreen-Warnung, das Setup ist noch nicht signiert.
 - Releases werden automatisch gebaut und auf Codeberg veröffentlicht.
+
+## 0.9.9 – 19.12.2026
+
+- Windows-Version mit Setup (für den angemeldeten Benutzer, ohne Administratorrechte).
+- Update-Funktion auch unter Windows über das neue Setup.
+
+## 0.9.8 – 19.12.2026
+
+- Absturz beim Schließen des Update-Fensters behoben.
+- Absturzprotokoll auch für Abstürze in Qt.
+
+## 0.9.7 – 19.12.2026
+
+- Updates installieren sich selbst (deb, rpm, AppImage, Quellinstallation) und starten das Programm neu.
+- Bei jedem Start wird nach einer neuen Version gesucht.
+
+## 0.9.6 – 19.12.2026
+
+- Karte wird beim Stecken automatisch ausgelesen.
+- Stundenzettel für LibreOffice Calc (Beginn, Pausen, Bereitschaft, Ende, Gesamtzeiten).
+
+## 0.9.5 – 18.12.2026
+
+- RPM-Paket und AppImage, Updates auch für das AppImage.
+
+## 0.9.4 – 18.12.2026
+
+- Restzeiten in der Übersicht.
+- Monatsübersicht mit Mindestlohn-Prüfung.
+- Update-Funktion und .deb-Paket.
+
+## 0.9.3 – 18.12.2026
+
+- Englische Oberfläche.
+- Demo-Karte zum Ausprobieren, Screenshots.
+
+## 0.9.2 – 18.12.2026
+
+- Erste veröffentlichte Beta: Fahrerkarte auslesen (mit Download-Vermerk), Fahrtenschreiber-Dateien
+  (VDO, Stoneridge und andere) lesen, alle Kartendaten anzeigen, Auswertung nach VO (EG) 561/2006 und ArbZG,
+  Kalender, Archiv mit Fälligkeit, Berichte als PDF.

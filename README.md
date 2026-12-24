@@ -72,6 +72,8 @@ The user interface is available in German and English. By default it follows the
 Releases (source archive, .deb, .rpm, AppImage, Windows setup):
 https://codeberg.org/holzdieb/tuxotacho/releases
 
+What changed in each version is listed in the [version history](CHANGELOG.md) (German).
+
 The Windows setup is currently not code-signed (see [code signing policy](CODE_SIGNING.md)).
 
 ## Installation

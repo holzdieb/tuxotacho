@@ -120,9 +120,9 @@ jobs:
       - name: Release-Text
         run: |
           version="${GITHUB_REF_NAME#v}"
-          if [ -f CHANGELOG.md ] && grep -q "^## $version\b" CHANGELOG.md; then
+          if [ -f CHANGELOG.md ] && grep -qE "^## $version( |$)" CHANGELOG.md; then
             awk -v v="$version" '
-              $0 ~ "^## " { if (found) exit; if (index($0, "## " v) == 1) { found = 1; next } }
+              $0 ~ "^## " { if (found) exit; if ($2 == v) { found = 1; next } }
               found' CHANGELOG.md > notes.md
           else
             git log -1 --format=%B "$GITHUB_REF_NAME" > notes.md

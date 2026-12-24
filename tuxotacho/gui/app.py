@@ -351,7 +351,7 @@ def changelog_section(version: str) -> str:
             if line.startswith("## "):
                 if on:
                     break
-                on = line[3:].strip() == version
+                on = (line[3:].split() or [""])[0] == version
                 continue
             if on:
                 out.append(line)

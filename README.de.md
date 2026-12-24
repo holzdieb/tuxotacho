@@ -64,6 +64,8 @@ unter *Extras › Einstellungen › Sprache / Language* (wirkt nach einem Neusta
 Versionen (Quellarchiv, .deb, .rpm, AppImage, Windows-Setup):
 https://codeberg.org/holzdieb/tuxotacho/releases
 
+Was sich in jeder Version geändert hat, steht in der [Versionshistorie](CHANGELOG.md).
+
 Das Windows-Setup ist derzeit nicht signiert (siehe [Code signing policy](CODE_SIGNING.md)).
 
 ## Installation
