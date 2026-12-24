@@ -4,6 +4,8 @@ Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg 
 
 ## Nächste Version
 
+- Absturz behoben: Beanstandungen über mehr als 20 Tage (z. B. fehlender Ausgleich der Wochenruhe) ließen die
+  Zeitleiste in der Detailansicht abstürzen.
 - Knopf „Auswertung und Tipps“ ist jetzt groß und farbig und nennt die Zahl der Vorschläge.
 - Auswertung und Tipps: „Fundstellen anzeigen“ zeigt nur noch die Stellen zu genau diesem Tipp.
 - Tipp „Lücken ohne Kartendaten“ richtiggestellt: Urlaub, Krankheit und freie Tage reicht es als

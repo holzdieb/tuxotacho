@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from ..i18n import _
 
+import math
 from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import Qt, QRectF, QPointF, QSize
@@ -343,8 +344,11 @@ class SpanChart(QWidget):
             p.fillRect(QRectF(x1, bottom - hh, max(1.0, x2 - x1), hh), QColor(COLORS[s.activity]))
         # time axis: choose a step that gives ~8 labels
         span_h = (self.b - self.a).total_seconds() / 3600
-        step = next(x for x in (0.25, 0.5, 1, 2, 3, 6, 12, 24, 48) if span_h / x <= 10)
+        step = next((x for x in (0.25, 0.5, 1, 2, 3, 6, 12, 24, 48, 72, 168, 336, 720) if span_h / x <= 10),
+                    24 * max(1, math.ceil(span_h / 240)))
         t = self.a.astimezone(self.tz).replace(minute=0, second=0, microsecond=0)
+        if step >= 24:
+            t = t.replace(hour=0)
         while t < self.b:
             if t >= self.a:
                 x = self._x(t)
