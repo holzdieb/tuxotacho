@@ -553,3 +553,33 @@ def test_signature_demo_vu_is_unchecked_not_invalid():
     for raw in (vu_gen1(normal_week(datetime(2026, 11, 2, 6, tzinfo=UTC))),
                 vu_gen2(normal_week(datetime(2026, 11, 2, 6, tzinfo=UTC)))):
         assert S.verify(load_bytes(raw)).status == S.UNCHECKED
+
+
+def test_break_while_unloading_hint():
+    # 4:30 h driving, "break" of 45 min between two blocks of other work (unloading), then 4 h driving
+    t0 = datetime(2026, 11, 3, 5, tzinfo=UTC)
+    plan = [("A", 0.25), ("L", 4.5), ("A", 0.25), ("R", 0.75), ("A", 0.25), ("L", 4), ("A", 0.25), ("R", 13.75)]
+    d = load_bytes(card_file(schedule(t0, plan))).to_driver()
+    an = analyse(d, Settings())
+    hints = [v for v in an.violations if v.rule == "PAUSE-LADEN"]
+    assert len(hints) == 1 and "gebraucht" in hints[0].text or "needed" in hints[0].text
+    assert not [v for v in an.violations if v.rule == "561-7"]      # the booked break itself is accepted
+    # a long lunch break that is not needed for any rule: no hint without a load entry
+    plan = [("A", 0.25), ("L", 2), ("A", 0.25), ("R", 0.75), ("A", 0.25), ("L", 2), ("R", 15.5)]
+    d = load_bytes(card_file(schedule(t0, plan))).to_driver()
+    assert not [v for v in analyse(d, Settings()).violations if v.rule == "PAUSE-LADEN"]
+    # ... but with an unload entry of the card inside the break there is one
+    d.loads = [(t0 + timedelta(hours=2.75), "Entladen")]
+    hints = [v for v in analyse(d, Settings()).violations if v.rule == "PAUSE-LADEN"]
+    assert len(hints) == 1 and hints[0].title.startswith(("Pause während", "Break booked"))
+
+
+def test_tips_for_the_driver():
+    from tuxotacho.analysis.tips import tips, WARN, GOOD
+    t0 = datetime(2026, 11, 3, 5, tzinfo=UTC)
+    plan = [("A", 0.25), ("L", 4.5), ("A", 0.25), ("R", 0.75), ("A", 0.25), ("L", 4), ("A", 0.25), ("R", 13.75)]
+    an = analyse(load_bytes(card_file(schedule(t0, plan))).to_driver(), Settings())
+    tt = tips(an)
+    assert tt[0].level == WARN and "PAUSE-LADEN" in tt[0].rules
+    an = analyse(load_bytes(card_file(normal_week(datetime(2026, 11, 2, 6, tzinfo=UTC)))).to_driver(), Settings())
+    assert any(t.level == GOOD for t in tips(an)) or any(t.level == WARN for t in tips(an))

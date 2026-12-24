@@ -115,6 +115,8 @@ class CardFile:
         countries += [(b["time"], b["country_entered"]) for b in (self.best("Border_Crossings") or [])
                       if b.get("time") and b.get("country_entered") not in (None, "", "-")]
         d.countries = sorted(countries, key=lambda x: x[0])
+        d.loads = sorted((x["time"], x.get("operation", "")) for x in (self.best("Load_Unload_Operations") or [])
+                         if x.get("time"))
         return d
 
 

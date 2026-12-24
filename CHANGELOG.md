@@ -2,8 +2,14 @@
 
 Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg übernommen.
 
-## Nächste Version
+## 0.9.11
 
+- Neuer Knopf „Auswertung und Tipps anzeigen“ in der Übersicht: Was aufgefallen ist und was der Fahrer
+  besser machen kann, in einfachen Worten (Pausen beim Be-/Entladen, Bereitschaft statt Arbeit beim Warten,
+  Lenkzeitunterbrechung, Abfahrtskontrolle, Ruhezeiten, Nachträge). Mit Sprung zu den Fundstellen.
+- Hinweis auf Pausen, die beim Be- und Entladen gebucht wurden: wenn laut Karte (Smart-Tacho 2) während der
+  Pause be- oder entladen wurde, oder wenn die Pause zwischen zwei Blöcken „Andere Arbeit“ liegt und ohne sie
+  die Pausenregeln nicht eingehalten wären. Abschaltbar in den Einstellungen.
 - Signaturprüfung: Fahrerkarten- und Fahrtenschreiber-Dateien (1. und 2. Generation) werden gegen die
   europäischen Wurzelschlüssel (ERCA) geprüft. Ergebnis „gültig“, „ungültig“ oder „nicht geprüft“ in der
   Seitenleiste, in der Übersicht des Fahrzeugs, im Bericht und in `tuxotacho info`.

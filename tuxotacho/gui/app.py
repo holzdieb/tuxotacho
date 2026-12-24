@@ -52,6 +52,7 @@ def make_settings(cfg: dict) -> Settings:
     st.availability_as_break = cfg.get("availability_as_break", False)
     st.passenger_12day = cfg.get("transport", "goods") == "passenger_int"
     st.departure_check_min = int(cfg.get("departure_check", 10))
+    st.loading_break_hint = cfg.get("loading_hint", True)
     st.local_tz = cfg.get("tz", "Europe/Berlin")
     if st.passenger_12day:
         st.international_derogation = False
@@ -360,6 +361,59 @@ def objection_text(v) -> str:
     return (_("Ist: <b>{0} h</b> · vorgeschrieben: mindestens {1} h · <span style='color:#c0392b'><b>{2} h zu wenig</b></span>").format(fmt_minutes(v.value), fmt_minutes(v.limit), fmt_minutes(v.limit - v.value)))
 
 
+class TipsDialog(QDialog):
+    """Plain-language summary for the driver: what was noticed and what to do better."""
+
+    COLORS = {"good": "#2e7d32", "note": "#5d6d7e", "warn": "#c0392b"}
+
+    def __init__(self, view):
+        super().__init__(view)
+        self.view = view
+        self.setWindowTitle(_('Auswertung und Tipps – {0}').format(view.driver.display_name))
+        self.resize(760, 640)
+        lay = QVBoxLayout(self)
+        top = QHBoxLayout()
+        top.addWidget(QLabel(_("Zeitraum:")))
+        self.scope = QComboBox()
+        if view.since:
+            self.scope.addItem(_('seit dem letzten Download ({0})').format(fdt(view.since, view.win.tz, '%d.%m.%Y')), view.since)
+        self.scope.addItem(_("gesamter Zeitraum der Datei"), None)
+        top.addWidget(self.scope)
+        top.addStretch(1)
+        lay.addLayout(top)
+        self.text = QTextBrowser()
+        self.text.setOpenLinks(False)
+        self.text.anchorClicked.connect(self.open_rule)
+        lay.addWidget(self.text, 1)
+        bb = QDialogButtonBox(QDialogButtonBox.Close)
+        bb.rejected.connect(self.close)
+        lay.addWidget(bb)
+        self.scope.currentIndexChanged.connect(self.fill)
+        self.fill()
+
+    def fill(self, *_a):
+        from ..analysis.tips import tips
+        self.tips = tips(self.view.analysis, self.scope.currentData())
+        h = [_("<p>Was in der Auswertung aufgefallen ist und was du besser machen kannst. Die Hinweise ersetzen "
+               "keine rechtliche Beratung.</p>")]
+        for i, t in enumerate(self.tips):
+            col = self.COLORS.get(t.level, "#5d6d7e")
+            h.append(f"<div style='border-left:5px solid {col};padding-left:8px;margin:10px 0'>"
+                     f"<b style='color:{col};font-size:12pt'>{escape(t.title)}</b><br>{escape(t.text)}")
+            if t.rules and t.count:
+                h.append(" <a href='tip:{0}'>{1}</a>".format(i, escape(_("Fundstellen anzeigen"))))
+            h.append("</div>")
+        self.text.setHtml("".join(h))
+
+    def open_rule(self, url):
+        t = self.tips[int(url.toString().split(":", 1)[1])]
+        since = self.scope.currentData()
+        cats = sorted({v.category for v in self.view.analysis.violations if v.rule in t.rules
+                       and (since is None or (v.end or v.start) > since)})
+        for c in cats:
+            ViolationsDialog(self.view, c, since).show()
+
+
 class ViolationsDialog(QDialog):
     """Nur die Beanstandungen einer Kategorie – mit genau dem betroffenen Zeitraum."""
 
@@ -488,6 +542,13 @@ class DriverView(QWidget):
         v.addWidget(QLabel(_("<b>Verstöße seit dem letzten Download</b> (ab {0})").format(fdt(since, tz, '%d.%m.%Y %H:%M'))
                            if since else _("<b>Ergebnis der Auswertung</b>")))
         v.addWidget(badge_row(recent, lambda cat: ViolationsDialog(self, cat, self.since).show()))
+        tb = QPushButton(_("Auswertung und Tipps anzeigen …"))
+        tb.setToolTip(_("Was ist aufgefallen und was kann der Fahrer besser machen – in einfachen Worten."))
+        tb.clicked.connect(self.show_tips)
+        row_ = QHBoxLayout()
+        row_.addWidget(tb)
+        row_.addStretch(1)
+        v.addLayout(row_)
         low = [m for m in self.months if self.wage_check(m).status == "low"]
         if low:
             w_ = QLabel("<b>" + _("Mindestlohn unterschritten: {0}").format(
@@ -689,6 +750,9 @@ class DriverView(QWidget):
             self.map_panel = MapPanel(pts, tz)
             self.map_tab = self.tabs.addTab(self.map_panel, _('Karte ({0})').format(len(pts)))
         self.tabs.addTab(tree, _("Alle Kartendaten"))
+
+    def show_tips(self):
+        TipsDialog(self).show()
 
     def badge_since(self):
         """Start of the period since the previous download (the badges show only this period)."""
@@ -1597,6 +1661,9 @@ class SettingsDialog(QDialog):
         self.departure.setToolTip(_("Hinweis, wenn vor der ersten Fahrt einer Schicht oder nach einem Fahrzeugwechsel "
                                     "weniger andere Arbeit gebucht ist. Eine feste Dauer schreibt das Gesetz nicht vor. Empfohlen sind 10 bis 15 Minuten."))
         f.addRow(_("Abfahrtskontrolle: mindestens andere Arbeit vor der ersten Fahrt"), self.departure)
+        self.loading = QCheckBox(_("Hinweis auf Pausen, die beim Be- und Entladen gebucht wurden"))
+        self.loading.setChecked(cfg.get("loading_hint", True))
+        f.addRow("", self.loading)
         self.auto = QCheckBox(_("Fahrerkarte beim Stecken sofort auslesen (sonst nur erkennen und anzeigen)"))
         self.auto.setChecked(cfg.get("auto_read", True))
         f.addRow(self.auto)
@@ -1632,7 +1699,8 @@ class SettingsDialog(QDialog):
                  international=self.intl.isChecked(), archive=self.archive.text(),
                  auto_read=self.auto.isChecked(), language=self.lang.currentData(),
                  update_check=self.updates.isChecked(), timesheet_before=self.ts_before.value(),
-                 timesheet_after=self.ts_after.value(), departure_check=self.departure.value())
+                 timesheet_after=self.ts_after.value(), departure_check=self.departure.value(),
+                 loading_hint=self.loading.isChecked())
         return c
 
 

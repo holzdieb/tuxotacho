@@ -63,7 +63,8 @@ class DriverData:
     last_download: datetime | None = None
     download_time: datetime | None = None   # when this file was downloaded (from file name), if known
     nation: str = ""
-    signature: str = ""          # result of the signature check, as text                        # card issuing state = state of normal residence
+    signature: str = ""          # result of the signature check, as text
+    loads: list = field(default_factory=list)   # (time, operation) of load/unload entries (Smart Tacho 2)                        # card issuing state = state of normal residence
     countries: list = field(default_factory=list)   # (time, country) from places and border crossings
 
     @property

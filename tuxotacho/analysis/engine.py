@@ -35,6 +35,7 @@ class Settings:
     passenger_12day: bool = False         # Art. 8(6a): int. occasional passenger transport, 12 x 24 h
     download_interval_days: int = 28
     departure_check_min: int = 10         # other work before the first drive of a shift; 0 = off
+    loading_break_hint: bool = True       # hint at breaks booked while loading/unloading
     local_tz: str = "Europe/Berlin"       # for the 22:00–06:00 night period of Art. 8(6a)(d)
 
 
@@ -256,6 +257,8 @@ def analyse(driver: DriverData, st: Settings | None = None, now: datetime | None
         check_departure(an, segs, st)
     if st.passenger_12day:
         check_night_12day(an, segs, st)
+    if st.loading_break_hint:
+        check_loading_breaks(an, segs, st)
     an.violations.sort(key=lambda v: (v.start, v.rule))
     return an
 
@@ -708,6 +711,73 @@ def check_night_12day(an: Analysis, segs: list[Segment], st: Settings):
                     acc, first15, start, flagged = 0, False, None, False
                 elif s.minutes >= 15:
                     first15 = True
+
+
+# --- breaks booked while loading or unloading --------------------------------------
+def _break_problems(segs: list[Segment], sh: Shift, st: Settings, driver) -> int:
+    tmp = Analysis(driver=driver, segments=[])
+    check_breaks(tmp, segs, st)
+    if st.check_arbzg:
+        tmp.shifts = [sh]
+        check_arbzg(tmp, segs, st)
+    return sum(1 for v in tmp.violations if v.rule in ("561-7", "ArbZG-4"))
+
+
+def check_loading_breaks(an: Analysis, segs: list[Segment], st: Settings):
+    """Art. 4(d): a break is used exclusively for recovery.  Drivers often switch to 'break' while the
+    vehicle is loaded or unloaded.  Hint at such breaks:
+    * always, when a load/unload entry of the card falls into the break (Smart Tacho 2),
+    * when the break lies between two blocks of other work and the break rules would fail without it."""
+    from zoneinfo import ZoneInfo
+    try:
+        tz = ZoneInfo(st.local_tz)
+    except Exception:
+        tz = timezone.utc
+    loads = getattr(an.driver, "loads", []) or []
+    for sh in an.shifts:
+        inside = [s for s in segs if s.end > sh.start and s.start < sh.end]
+        if not any(s.activity == WORK for s in inside):
+            continue
+        base = None
+        for i, s in enumerate(inside):
+            if s.activity != REST or s.minutes < 15:
+                continue
+            prev = next((x for x in reversed(inside[:i]) if not is_rest(x, st)), None)
+            nxt = next((x for x in inside[i + 1:] if not is_rest(x, st)), None)
+            if prev is None or nxt is None:
+                continue
+            hit = next((t for t, _op in loads if s.start <= t < s.end), None)
+            op = next((o for t, o in loads if t == hit), "") if hit else ""
+            framed = prev.activity == WORK and nxt.activity == WORK
+            if hit is None and not framed:
+                continue
+            if base is None:
+                base = _break_problems(inside, sh, st, an.driver)
+            changed = [x if x is not s else Segment(s.start, s.end, WORK, s.crew, s.slot, s.card_inserted,
+                                                    s.manual, s.vehicle) for x in inside]
+            sh2 = Shift(**{**sh.__dict__, "work": sh.work + s.minutes})
+            needed = _break_problems(changed, sh2, st, an.driver) > base
+            if hit is None and not needed:
+                continue
+            a, b = s.start.astimezone(tz), s.end.astimezone(tz)
+            if hit is not None:
+                title = _("Pause während Be-/Entladen gebucht")
+                why = _('Laut Karte um {0:%H:%M} Uhr: {1}.').format(hit.astimezone(tz), op or _("Be-/Entladen"))
+            else:
+                title = _("Pause zwischen zwei Arbeitsblöcken – war das Be-/Entladen?")
+                why = _("Davor und danach ist „Andere Arbeit“ gebucht, typisch für Be- und Entladen.")
+            if needed:
+                cons = _("Diese Pause wird gebraucht: War es in Wahrheit Arbeit, ist die vorgeschriebene Pause "
+                         "nicht eingehalten (Lenkzeitunterbrechung nach Art. 7 VO 561/2006 oder Ruhepause nach "
+                         "§ 4 ArbZG).")
+            else:
+                cons = _("Die Pausenregeln wären auch ohne diese Pause eingehalten.")
+            an.violations.append(Violation(
+                "PAUSE-LADEN", title, s.start, s.end, s.minutes, 0, "INFO",
+                _("Art. 4 Buchst. d VO (EG) 561/2006"),
+                _('{0:%d.%m.%Y} {0:%H:%M}–{1:%H:%M} Uhr: {2} min Pause gebucht. {3} Wer in dieser Zeit be- oder '
+                  'entlädt, die Ladung sichert oder überwacht oder Papiere macht, arbeitet. Das ist keine Pause '
+                  'und muss als „Andere Arbeit“ gebucht werden. {4}').format(a, b, s.minutes, why, cons)))
 
 
 # --- ArbZG -------------------------------------------------------------------
