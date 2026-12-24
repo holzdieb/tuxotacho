@@ -2,7 +2,7 @@
 
 Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg übernommen.
 
-## Nächste Version
+## 0.9.12
 
 - Absturz behoben: Beanstandungen über mehr als 20 Tage (z. B. fehlender Ausgleich der Wochenruhe) ließen die
   Zeitleiste in der Detailansicht abstürzen.
