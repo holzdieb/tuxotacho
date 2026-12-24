@@ -2,6 +2,11 @@
 
 Der Abschnitt einer Version wird beim Release automatisch als Text auf Codeberg übernommen.
 
+## Nächste Version
+
+- Nach einem Update zeigt TuxoTacho beim ersten Start, wo die Versionshinweise stehen (Links zur
+  Release-Seite auf Codeberg und GitHub, bei der Quellinstallation auch der Text aus dem Changelog).
+
 ## 0.9.11
 
 - Neuer Knopf „Auswertung und Tipps anzeigen“ in der Übersicht: Was aufgefallen ist und was der Fahrer

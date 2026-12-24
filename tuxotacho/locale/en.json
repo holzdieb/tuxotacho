@@ -1034,5 +1034,7 @@
  "Zeitraum:": "Period:",
  "Auswertung und Tipps – {0}": "Analysis and tips – {0}",
  "seit dem letzten Download ({0})": "since the last download ({0})",
- "Fundstellen anzeigen": "Show occurrences"
+ "Fundstellen anzeigen": "Show occurrences",
+ "TuxoTacho wurde aktualisiert": "TuxoTacho was updated",
+ "<h3>TuxoTacho {0}</h3><p>Was neu ist, steht in den Versionshinweisen:</p><p><a href='{1}'>Codeberg – Release {0}</a><br><a href='{2}'>GitHub – Release {0}</a></p>": "<h3>TuxoTacho {0}</h3><p>What is new is in the release notes:</p><p><a href='{1}'>Codeberg – release {0}</a><br><a href='{2}'>GitHub – release {0}</a></p>"
 }

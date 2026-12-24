@@ -339,6 +339,26 @@ def badge_row(counts: dict, on_click=None) -> QWidget:
     return w
 
 
+def changelog_section(version: str) -> str:
+    """The section of CHANGELOG.md for a version, if the file is installed (source install)."""
+    for p in (Path(__file__).resolve().parents[2] / "CHANGELOG.md", Path(sys.prefix) / "share" / "doc" / "tuxotacho" / "CHANGELOG.md"):
+        try:
+            text = p.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        out, on = [], False
+        for line in text.splitlines():
+            if line.startswith("## "):
+                if on:
+                    break
+                on = line[3:].strip() == version
+                continue
+            if on:
+                out.append(line)
+        return "\n".join(out).strip()
+    return ""
+
+
 def sig_pairs(obj) -> list:
     """Info rows for the signature check (card or vehicle unit file)."""
     sig = verify_signatures(obj)
@@ -1825,11 +1845,34 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(2000, self.cloud_auto_sync)
         if self.first_start:
             QTimer.singleShot(400, self.run_wizard)
-        if self.cfg.pop("updated_to", None):
+        updated = self.cfg.pop("updated_to", None)
+        seen = self.cfg.get("seen_version")
+        if updated or seen != __version__:
+            self.cfg["seen_version"] = __version__
             archive.save_config(self.cfg)
-            self.statusBar().showMessage(_("Aktualisiert auf TuxoTacho {0}.").format(__version__), 15000)
+            if updated or seen:          # not on the very first start
+                self.statusBar().showMessage(_("Aktualisiert auf TuxoTacho {0}.").format(__version__), 15000)
+                QTimer.singleShot(1200, self.show_whats_new)
         self.show_rules_status()
         QTimer.singleShot(0, self.poll_reader)
+
+    def show_whats_new(self):
+        """After an update: where to find the list of changes."""
+        cb = f"https://codeberg.org/holzdieb/tuxotacho/releases/tag/v{__version__}"
+        gh = f"https://github.com/holzdieb/tuxotacho/releases/tag/v{__version__}"
+        notes = changelog_section(__version__)
+        box = QMessageBox(self)
+        box.setWindowTitle(_("TuxoTacho wurde aktualisiert"))
+        box.setTextFormat(Qt.RichText)
+        box.setText(_("<h3>TuxoTacho {0}</h3><p>Was neu ist, steht in den Versionshinweisen:</p>"
+                      "<p><a href='{1}'>Codeberg – Release {0}</a><br><a href='{2}'>GitHub – Release {0}</a></p>").format(
+                          __version__, cb, gh))
+        box.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        if notes:
+            box.setDetailedText(notes)
+        box.setStandardButtons(QMessageBox.Ok)
+        box.setModal(False)
+        box.show()
 
     def update_side_info(self):
         if not hasattr(self, "side_info"):
