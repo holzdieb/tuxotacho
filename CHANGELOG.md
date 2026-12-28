@@ -5,6 +5,14 @@ automatisch als Text auf die Release-Seiten von [Codeberg](https://codeberg.org/
 und [GitHub](https://github.com/holzdieb/tuxotacho/releases) übernommen. Die Pakete der beiden neuesten
 Versionen liegen dort zum Herunterladen.
 
+## Nächste Version
+
+- Archiv in der Auswertung: Beim Öffnen einer Fahrerkarte werden ältere Tage aus allen früheren Downloads
+  dieser Karte im Archiv automatisch ergänzt. Die Karte selbst speichert nur etwa ein Jahr, ältere Tage
+  werden überschrieben. Jeder Download bleibt weiterhin als eigene Datei gespeichert. In der Seitenleiste
+  steht, wie viele Tage aus dem Archiv kamen. Abschaltbar in den Einstellungen.
+- Archiv findet jetzt auch Dateien mit kleingeschriebener Endung (.ddd).
+
 ## 0.9.12 – 24.12.2026
 
 - Absturz behoben: Beanstandungen über mehr als 20 Tage (z. B. fehlender Ausgleich der Wochenruhe) ließen die

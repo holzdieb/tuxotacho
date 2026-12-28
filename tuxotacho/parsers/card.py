@@ -85,7 +85,7 @@ class CardFile:
     def identification(self) -> dict:
         return self.best("Identification") or {}
 
-    def to_driver(self) -> DriverData:
+    def to_driver(self, verify: bool = True) -> DriverData:
         ident = self.identification
         holder = ident.get("holder", {})
         card = ident.get("card", {})
@@ -107,8 +107,9 @@ class CardFile:
         if dl:
             d.last_download = dl.get("last_download")
         d.download_time = self.download_time
-        from ..signature import verify
-        d.signature = verify(self).label
+        if verify:
+            from ..signature import verify as verify_sig
+            d.signature = verify_sig(self).label
         d.nation = card.get("issuing_state", "") or ""
         countries = [(p["time"], p["country"]) for p in (self.best("Places") or [])
                      if p.get("time") and p.get("country") not in (None, "", "-")]

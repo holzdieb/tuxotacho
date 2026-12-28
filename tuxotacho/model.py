@@ -6,7 +6,7 @@ from __future__ import annotations
 from .i18n import _
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 REST, AVAILABLE, WORK, DRIVE, UNKNOWN = 0, 1, 2, 3, 4
 ACTIVITY_LABELS = {REST: _("Ruhe/Pause"), AVAILABLE: _("Bereitschaft"), WORK: _("Arbeit"),
@@ -62,15 +62,54 @@ class DriverData:
     source: str = ""
     last_download: datetime | None = None
     download_time: datetime | None = None   # when this file was downloaded (from file name), if known
-    nation: str = ""
+    nation: str = ""                        # card issuing state = state of normal residence
+    history_days: int = 0                   # days taken over from older downloads in the archive
+    history_files: int = 0
     signature: str = ""          # result of the signature check, as text
-    loads: list = field(default_factory=list)   # (time, operation) of load/unload entries (Smart Tacho 2)                        # card issuing state = state of normal residence
+    loads: list = field(default_factory=list)   # (time, operation) of load/unload entries (Smart Tacho 2)
     countries: list = field(default_factory=list)   # (time, country) from places and border crossings
 
     @property
     def display_name(self) -> str:
         n = f"{self.surname}, {self.first_names}".strip(", ")
         return n or self.card_number or _("Unbekannt")
+
+    def add_history(self, older: list["DriverData"]) -> int:
+        """Complete this download with days from older downloads of the same card.
+
+        The card keeps only about a year of activities (ring buffer), older days are overwritten.
+        Days present here win (this file is the newest); missing days are taken from the newest
+        older file that has them.  Returns the number of added days."""
+        have = {d.date for d in self.days}
+        first = min(have) if have else None
+        added = 0
+        used = 0
+        for od in sorted(older, key=lambda x: x.download_time or datetime.min.replace(tzinfo=timezone.utc), reverse=True):
+            if od.card_number != self.card_number:
+                continue
+            new = [d for d in od.days if d.date not in have and (first is None or d.date < first)]
+            if not new:
+                continue
+            used += 1
+            for d in new:
+                have.add(d.date)
+                self.days.append(d)
+            added += len(new)
+            for attr in ("conditions", "countries", "loads"):
+                cur = getattr(self, attr)
+                seen = {(c.time, c.code) if attr == "conditions" else tuple(c) for c in cur}
+                for c in getattr(od, attr):
+                    k = (c.time, c.code) if attr == "conditions" else tuple(c)
+                    if k not in seen:
+                        seen.add(k)
+                        cur.append(c)
+        if added:
+            self.days.sort(key=lambda d: d.date)
+            self.conditions.sort(key=lambda c: c.time)
+            self.countries.sort(key=lambda c: c[0])
+            self.loads.sort(key=lambda c: c[0])
+        self.history_days, self.history_files = added, used
+        return added
 
     def segments(self) -> list[Segment]:
         segs = [s for d in sorted(self.days, key=lambda d: d.date) for s in d.segments]

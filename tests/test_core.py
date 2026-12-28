@@ -583,3 +583,20 @@ def test_tips_for_the_driver():
     assert tt[0].level == WARN and "PAUSE-LADEN" in tt[0].rules
     an = analyse(load_bytes(card_file(normal_week(datetime(2026, 11, 2, 6, tzinfo=UTC)))).to_driver(), Settings())
     assert any(t.level == GOOD for t in tips(an)) or any(t.level == WARN for t in tips(an))
+
+
+def test_archive_history_adds_older_days(tmp_path, monkeypatch):
+    from tuxotacho import archive
+    monkeypatch.setenv("TUXOTACHO_ARCHIVE", str(tmp_path))
+    old = card_file(normal_week(datetime(2026, 10, 5, 6, tzinfo=UTC)) + normal_week(datetime(2026, 10, 12, 6, tzinfo=UTC)))
+    new = card_file(normal_week(datetime(2026, 10, 12, 6, tzinfo=UTC)) + normal_week(datetime(2026, 10, 19, 6, tzinfo=UTC)))
+    for raw, when in ((old, datetime(2026, 10, 18, tzinfo=UTC)), (new, datetime(2026, 10, 25, tzinfo=UTC))):
+        p = archive.store(raw, load_bytes(raw), when)
+    p.rename(p.with_suffix(".ddd"))          # lower-case extension is found too
+    d = load_bytes(new).to_driver()
+    first = d.days[0].date
+    added = d.add_history(archive.card_history(d.card_number))
+    assert added > 0 and d.days[0].date < first and d.history_files == 1
+    dates = [x.date for x in d.days]
+    assert len(dates) == len(set(dates)) and dates == sorted(dates)
+    assert d.add_history(archive.card_history(d.card_number)) == 0     # nothing twice

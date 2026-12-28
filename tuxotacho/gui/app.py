@@ -539,6 +539,9 @@ class DriverView(QWidget):
                       (_("Gültig seit"), fmt_value(c.get("validity_begin"), tz)[:10]),
                       (_("Gültig bis"), fmt_value(c.get("expiry_date"), tz)[:10]),
                       (_("Generation"), self.card.generation_label)]
+            if d.history_days:
+                pairs.append((_("Aus dem Archiv"), _('+{0} ältere Tage aus {1} früheren Downloads').format(
+                    d.history_days, d.history_files)))
             pairs += sig_pairs(self.card)
             lic = self.card.best("Driving_Licence_Info") or {}
             if lic:
@@ -1693,6 +1696,11 @@ class SettingsDialog(QDialog):
         self.loading = QCheckBox(_("Hinweis auf Pausen, die beim Be- und Entladen gebucht wurden"))
         self.loading.setChecked(cfg.get("loading_hint", True))
         f.addRow("", self.loading)
+        self.use_archive = QCheckBox(_("Ältere Tage aus früheren Downloads im Archiv dazunehmen"))
+        self.use_archive.setToolTip(_("Die Karte speichert nur etwa ein Jahr. Ältere Tage stehen in früheren Downloads "
+                                      "und werden beim Öffnen einer Karte automatisch ergänzt."))
+        self.use_archive.setChecked(cfg.get("use_archive", True))
+        f.addRow("", self.use_archive)
         self.auto = QCheckBox(_("Fahrerkarte beim Stecken sofort auslesen (sonst nur erkennen und anzeigen)"))
         self.auto.setChecked(cfg.get("auto_read", True))
         f.addRow(self.auto)
@@ -1729,7 +1737,7 @@ class SettingsDialog(QDialog):
                  auto_read=self.auto.isChecked(), language=self.lang.currentData(),
                  update_check=self.updates.isChecked(), timesheet_before=self.ts_before.value(),
                  timesheet_after=self.ts_after.value(), departure_check=self.departure.value(),
-                 loading_hint=self.loading.isChecked())
+                 loading_hint=self.loading.isChecked(), use_archive=self.use_archive.isChecked())
         return c
 
 
@@ -2200,6 +2208,11 @@ class MainWindow(QMainWindow):
         try:
             if isinstance(parsed, CardFile):
                 d = parsed.to_driver()
+                if self.cfg.get("use_archive", True):
+                    try:
+                        d.add_history(archive.card_history(d.card_number))
+                    except Exception:
+                        log.exception("Archivdaten nicht übernommen")
                 view = DriverView(d, self, parsed)
                 title = d.display_name
                 c = parsed.identification.get("card", {})

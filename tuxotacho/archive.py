@@ -125,6 +125,40 @@ class ArchiveEntry:
         return self.due is not None and self.due < datetime.now(timezone.utc)
 
 
+def ddd_files(folder: Path) -> list[Path]:
+    """All download files of a folder, whatever the case of the extension (.DDD, .ddd, .esm, .c1b, ...)."""
+    return [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in (".ddd", ".esm", ".c1b", ".v1b", ".tgd")]
+
+
+_history_cache: dict = {}
+
+
+def card_history(card_number: str, skip: Path | None = None) -> list:
+    """DriverData of every archived download of this card (parsed once per file and change time)."""
+    from .parsers import load_bytes, download_time_from_name
+    folder = base_dir() / "Fahrer" / _clean(card_number)
+    out = []
+    if not card_number or not folder.is_dir():
+        return out
+    for p in ddd_files(folder):
+        if skip is not None and p.resolve() == Path(skip).resolve():
+            continue
+        try:
+            key = (str(p), p.stat().st_mtime)
+            d = _history_cache.get(key)
+            if d is None:
+                parsed = load_bytes(p.read_bytes())
+                if not isinstance(parsed, CardFile):
+                    continue
+                parsed.download_time = download_time_from_name(str(p))
+                d = parsed.to_driver(verify=False)
+                _history_cache[key] = d
+            out.append(d)
+        except Exception:      # a damaged file must not stop the others
+            continue
+    return out
+
+
 def scan() -> list[ArchiveEntry]:
     out = []
     root = base_dir()
@@ -133,7 +167,7 @@ def scan() -> list[ArchiveEntry]:
         if not d.exists():
             continue
         for folder in sorted(p for p in d.iterdir() if p.is_dir()):
-            files = sorted(folder.glob("*.DDD"), reverse=True)
+            files = sorted(ddd_files(folder), key=lambda p: p.name.upper(), reverse=True)
             if not files:
                 continue
             latest = None

@@ -1039,5 +1039,9 @@
  "{0}× gibt es mitten im Zeitraum Zeiten ohne Kartendaten und ohne Nachtrag. Das lässt sich beim nächsten Stecken der Karte nachholen: Urlaub, Krankheit, freie Tage und Ruhe einfach als Pause/Ruhezeit (Bett) nachtragen. Nur wenn du ohne Fahrzeug gearbeitet hast (z. B. im Lager), gehört das als „Andere Arbeit“ in den Nachtrag. So ist die Lücke bei einer Kontrolle erklärt (Art. 34 Abs. 3 VO (EU) 165/2014).": "{0}× there are times without card data and without a manual entry within the period. This can be made up the next time you insert the card: simply enter holiday, sickness, days off and rest as break/rest (bed). Only if you worked without a vehicle (e.g. in the warehouse) does it belong in the manual entry as \"other work\". That way the gap is explained at a check (Art. 34(3) Reg. (EU) 165/2014).",
  "{0} – {1} Fundstellen": "{0} – {1} occurrences",
  "Auswertung und Tipps anzeigen – {0} Verbesserungsvorschläge": "Show analysis and tips – {0} suggestions",
- "Auswertung und Tipps anzeigen": "Show analysis and tips"
+ "Auswertung und Tipps anzeigen": "Show analysis and tips",
+ "Aus dem Archiv": "From the archive",
+ "+{0} ältere Tage aus {1} früheren Downloads": "+{0} older days from {1} earlier downloads",
+ "Ältere Tage aus früheren Downloads im Archiv dazunehmen": "Add older days from earlier downloads in the archive",
+ "Die Karte speichert nur etwa ein Jahr. Ältere Tage stehen in früheren Downloads und werden beim Öffnen einer Karte automatisch ergänzt.": "The card keeps only about a year. Older days are in earlier downloads and are added automatically when a card is opened."
 }
