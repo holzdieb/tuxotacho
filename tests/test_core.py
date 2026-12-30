@@ -631,3 +631,17 @@ def test_archive_history_includes_the_old_card(tmp_path, monkeypatch):
     d = load_bytes(new).to_driver()
     added = d.add_history(archive.card_history(d.card_number, driver=d))
     assert added > 0 and d.days[0].date.year == 2025 and d.days[0].date.month == 10   # old card, not Anna
+
+
+def test_full_history_from_the_old_card_and_single_driver(tmp_path, monkeypatch):
+    from tuxotacho import archive
+    monkeypatch.setenv("TUXOTACHO_ARCHIVE", str(tmp_path))
+    old = card_file(normal_week(datetime(2025, 10, 6, 6, tzinfo=UTC)), card_no="DF00000012345600")
+    new = card_file(normal_week(datetime(2026, 4, 6, 6, tzinfo=UTC)), card_no="DF00000012345601")
+    archive.store(new, load_bytes(new), datetime(2026, 4, 12, tzinfo=UTC))
+    p_old = archive.store(old, load_bytes(old), datetime(2026, 12, 29, tzinfo=UTC))   # old card read later
+    d = archive.full_history(load_bytes(old).to_driver())
+    years = {x.date.year for x in d.days}
+    assert years == {2025, 2026} and d.card_number == "DF00000012345601"
+    groups = archive.drivers_in_archive()
+    assert len(groups) == 1 and archive.newest_file(groups[0]) != p_old

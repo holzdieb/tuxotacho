@@ -1864,6 +1864,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(1500, self.check_archive_expiry)
         QTimer.singleShot(3000, lambda: self.check_updates(quiet=True))
         QTimer.singleShot(2000, self.cloud_auto_sync)
+        QTimer.singleShot(700, self.open_single_driver)
         if self.first_start:
             QTimer.singleShot(400, self.run_wizard)
         updated = self.cfg.pop("updated_to", None)
@@ -1876,6 +1877,20 @@ class MainWindow(QMainWindow):
                 QTimer.singleShot(1200, self.show_whats_new)
         self.show_rules_status()
         QTimer.singleShot(0, self.poll_reader)
+
+    def open_single_driver(self):
+        """Only one driver in the archive (a driver who checks his own card): show his data at once."""
+        if self.first_start or not self.cfg.get("use_archive", True) or not self.cfg.get("open_single_driver", True):
+            return
+        if any(isinstance(self.docs.widget(i), (DriverView, VuView)) for i in range(self.docs.count())):
+            return
+        try:
+            groups = archive.drivers_in_archive()
+        except Exception:
+            log.exception("Archiv nicht lesbar")
+            return
+        if len(groups) == 1 and groups[0]:
+            self.open_path(str(archive.newest_file(groups[0])))
 
     def show_whats_new(self):
         """After an update: where to find the list of changes."""
@@ -2232,7 +2247,7 @@ class MainWindow(QMainWindow):
                 d = parsed.to_driver()
                 if self.cfg.get("use_archive", True):
                     try:
-                        d.add_history(archive.card_history(d.card_number, driver=d))
+                        d = archive.full_history(d)
                     except Exception:
                         log.exception("Archivdaten nicht übernommen")
                 view = DriverView(d, self, parsed)

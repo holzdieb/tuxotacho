@@ -10,6 +10,9 @@ Versionen liegen dort zum Herunterladen.
 - Gesamtansicht über alle Karten eines Fahrers: Beim Öffnen werden auch die Tage der alten (abgelaufenen oder
   ersetzten) Karte aus dem Archiv ergänzt. Erkannt wird derselbe Fahrer an der Fahrerkennung oder an Name
   und Geburtsdatum.
+- Egal welche Datei eines Fahrers geöffnet wird (auch die alte Karte): Die Auswertung zeigt immer den
+  neuesten Stand mit allen älteren Daten.
+- Ist im Archiv nur ein Fahrer, öffnet TuxoTacho seine Daten beim Start sofort, ohne Umweg über das Archiv.
 
 ## 0.9.13 – 30.12.2026
 

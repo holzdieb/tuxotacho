@@ -161,6 +161,61 @@ def card_history(card_number: str, skip: Path | None = None, driver=None) -> lis
     return out
 
 
+def full_history(d) -> "DriverData":
+    """The driver's complete history: the newest archived download of this driver (any of their
+    cards) completed with all older days.  Returns a new DriverData; d itself is not changed
+    unless it is the newest one."""
+    import dataclasses
+    hist = card_history(d.card_number, driver=d)
+
+    def last_day(x):
+        return max((day.date for day in x.days), default=None)
+
+    base = d
+    for h in hist:
+        lh, lb = last_day(h), last_day(base)
+        if lh is not None and (lb is None or lh > lb):
+            base = h
+    if base is not d:
+        base = dataclasses.replace(base, days=list(base.days), conditions=list(base.conditions),
+                                   countries=list(base.countries), loads=list(base.loads))
+        base.signature = d.signature
+    base.add_history([h for h in hist + [d] if h is not base])
+    return base
+
+
+def newest_file(files: list[Path]) -> Path:
+    """The download with the most recent activity data (not the newest file name: an old card can be
+    read today)."""
+    def key(p):
+        d = _parse_cached(p)
+        last = max((x.date for x in d.days), default=None) if d else None
+        return (last or datetime.min.replace(tzinfo=timezone.utc), p.name.upper())
+    return max(files, key=key)
+
+
+def drivers_in_archive() -> list[list[Path]]:
+    """Files of the archive grouped by driver (a driver with a renewed card is one group)."""
+    root = base_dir() / "Fahrer"
+    groups: list[tuple] = []
+    if not root.is_dir():
+        return []
+    for f in sorted(p for p in root.iterdir() if p.is_dir()):
+        files = ddd_files(f)
+        if not files:
+            continue
+        d = _parse_cached(sorted(files, key=lambda p: p.name.upper())[-1])
+        if d is None:
+            continue
+        for g in groups:
+            if g[0].same_driver(d):
+                g[1].extend(files)
+                break
+        else:
+            groups.append((d, list(files)))
+    return [g[1] for g in groups]
+
+
 def _parse_cached(p: Path):
     from .parsers import load_bytes, download_time_from_name
     try:
