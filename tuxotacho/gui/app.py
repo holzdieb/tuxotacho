@@ -1718,7 +1718,7 @@ class SettingsDialog(QDialog):
         self.ts_after.setValue(int(cfg.get("timesheet_after", 45)))
         f.addRow(_("Stundenzettel: Beginn vor dem Stecken der Karte"), self.ts_before)
         f.addRow(_("Stundenzettel: Ende nach dem Ziehen der Karte"), self.ts_after)
-        self.updates = QCheckBox(_("Beim Start nach einer neuen Version auf Codeberg suchen"))
+        self.updates = QCheckBox(_("Beim Start nach einer neuen Version suchen (GitHub)"))
         self.updates.setChecked(cfg.get("update_check", True))
         f.addRow(self.updates)
         self.archive = QLineEdit(str(archive.base_dir()))
@@ -1894,15 +1894,13 @@ class MainWindow(QMainWindow):
 
     def show_whats_new(self):
         """After an update: where to find the list of changes."""
-        cb = f"https://codeberg.org/holzdieb/tuxotacho/releases/tag/v{__version__}"
         gh = f"https://github.com/holzdieb/tuxotacho/releases/tag/v{__version__}"
         notes = changelog_section(__version__)
         box = QMessageBox(self)
         box.setWindowTitle(_("TuxoTacho wurde aktualisiert"))
         box.setTextFormat(Qt.RichText)
         box.setText(_("<h3>TuxoTacho {0}</h3><p>Was neu ist, steht in den Versionshinweisen:</p>"
-                      "<p><a href='{1}'>Codeberg – Release {0}</a><br><a href='{2}'>GitHub – Release {0}</a></p>").format(
-                          __version__, cb, gh))
+                      "<p><a href='{1}'>Release {0} auf GitHub</a></p>").format(__version__, gh))
         box.setTextInteractionFlags(Qt.TextBrowserInteraction)
         if notes:
             box.setDetailedText(notes)

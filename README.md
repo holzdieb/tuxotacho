@@ -62,7 +62,7 @@ The user interface is available in German and English. By default it follows the
   shown by default, choosing a month in the calendar switches to that month.
 - **Minimum wage check** (German MiLoG: 13.90 €/h in 2026, 14.60 €/h from 2027): enter the gross hourly wage or the
   fixed monthly salary in the sidebar; a month below the minimum wage is shown in red right away.
-- **Updates**: at every start TuxoTacho looks for a new version on Codeberg (also Help › Check for updates;
+- **Updates**: at every start TuxoTacho looks for a new version on GitHub (also Help › Check for updates;
   can be switched off in the settings). One click installs it: script installations are updated in place,
   the AppImage is replaced, .deb/.rpm installations get the new package via apt/dnf/zypper (password prompt).
   Afterwards TuxoTacho restarts by itself.
@@ -70,7 +70,10 @@ The user interface is available in German and English. By default it follows the
 ## Download
 
 Releases (source archive, .deb, .rpm, AppImage, Windows setup):
-https://codeberg.org/holzdieb/tuxotacho/releases
+https://github.com/holzdieb/tuxotacho/releases
+
+TuxoTacho has moved from Codeberg to GitHub. This repository is the main home now; the Codeberg
+repository is no longer updated.
 
 What changed in each version is listed in the [version history](CHANGELOG.md) (German).
 

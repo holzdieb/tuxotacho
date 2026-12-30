@@ -207,7 +207,7 @@ class FinishPage(QWizardPage):
         self.mark = QCheckBox(_("Nach dem Auslesen den Download-Vermerk auf die Karte schreiben"))
         self.mark.setChecked(cfg.get("mark_download", True))
         v.addWidget(self.mark)
-        self.updates = QCheckBox(_("Beim Start nach einer neuen Version auf Codeberg suchen"))
+        self.updates = QCheckBox(_("Beim Start nach einer neuen Version suchen (GitHub)"))
         self.updates.setChecked(cfg.get("update_check", True))
         v.addWidget(self.updates)
         v.addSpacing(12)

@@ -183,7 +183,6 @@
  "Beginn, von FE angenommen": "Begin, assumed by VU",
  "Behörde": "Authority",
  "Beifahrer": "Co-driver",
- "Beim Start nach einer neuen Version auf Codeberg suchen": "Look for a new version on Codeberg at start",
  "Beladen": "Loading",
  "Belarus": "Belarus",
  "Belgien": "Belgium",
@@ -206,7 +205,6 @@
  "Block {0} (TREP {1:02X}): {2}": "Block {0} (TREP {1:02X}): {2}",
  "Bosnien und Herzegowina": "Bosnia and Herzegovina",
  "Bulgarien": "Bulgaria",
- "Codeberg nicht erreichbar: {0}": "Codeberg not reachable: {0}",
  "Continental (VDO)": "Continental (VDO)",
  "Das .deb-Paket wird heruntergeladen und mit der Paketverwaltung geöffnet.": "The .deb package is downloaded and opened with the package manager.",
  "Das Archiv enthält kein TuxoTacho.": "The archive does not contain TuxoTacho.",
@@ -1035,7 +1033,6 @@
  "seit dem letzten Download ({0})": "since the last download ({0})",
  "Fundstellen anzeigen": "Show occurrences",
  "TuxoTacho wurde aktualisiert": "TuxoTacho was updated",
- "<h3>TuxoTacho {0}</h3><p>Was neu ist, steht in den Versionshinweisen:</p><p><a href='{1}'>Codeberg – Release {0}</a><br><a href='{2}'>GitHub – Release {0}</a></p>": "<h3>TuxoTacho {0}</h3><p>What is new is in the release notes:</p><p><a href='{1}'>Codeberg – release {0}</a><br><a href='{2}'>GitHub – release {0}</a></p>",
  "{0}× gibt es mitten im Zeitraum Zeiten ohne Kartendaten und ohne Nachtrag. Das lässt sich beim nächsten Stecken der Karte nachholen: Urlaub, Krankheit, freie Tage und Ruhe einfach als Pause/Ruhezeit (Bett) nachtragen. Nur wenn du ohne Fahrzeug gearbeitet hast (z. B. im Lager), gehört das als „Andere Arbeit“ in den Nachtrag. So ist die Lücke bei einer Kontrolle erklärt (Art. 34 Abs. 3 VO (EU) 165/2014).": "{0}× there are times without card data and without a manual entry within the period. This can be made up the next time you insert the card: simply enter holiday, sickness, days off and rest as break/rest (bed). Only if you worked without a vehicle (e.g. in the warehouse) does it belong in the manual entry as \"other work\". That way the gap is explained at a check (Art. 34(3) Reg. (EU) 165/2014).",
  "{0} – {1} Fundstellen": "{0} – {1} occurrences",
  "Auswertung und Tipps anzeigen – {0} Verbesserungsvorschläge": "Show analysis and tips – {0} suggestions",
@@ -1045,5 +1042,8 @@
  "Ältere Tage aus früheren Downloads im Archiv dazunehmen": "Add older days from earlier downloads in the archive",
  "Die Karte speichert nur etwa ein Jahr. Ältere Tage stehen in früheren Downloads und werden beim Öffnen einer Karte automatisch ergänzt.": "The card keeps only about a year. Older days are in earlier downloads and are added automatically when a card is opened.",
  "Abgelaufene Fahrerkarte": "Expired driver card",
- "Die Fahrerkarte {0} ist seit {1} abgelaufen. Von {2} ist bereits die neuere Karte {3} (gültig bis {4}) im Archiv.\n\nAchte darauf, die alte Karte nicht mehr zu verwenden. Die Daten der alten Karte bleiben im Archiv und können weiter ausgewertet werden.": "Driver card {0} expired on {1}. The newer card {3} of {2} (valid until {4}) is already in the archive.\n\nMake sure you no longer use the old card. Its data stays in the archive and can still be analysed."
+ "Die Fahrerkarte {0} ist seit {1} abgelaufen. Von {2} ist bereits die neuere Karte {3} (gültig bis {4}) im Archiv.\n\nAchte darauf, die alte Karte nicht mehr zu verwenden. Die Daten der alten Karte bleiben im Archiv und können weiter ausgewertet werden.": "Driver card {0} expired on {1}. The newer card {3} of {2} (valid until {4}) is already in the archive.\n\nMake sure you no longer use the old card. Its data stays in the archive and can still be analysed.",
+ "Beim Start nach einer neuen Version suchen (GitHub)": "Look for a new version at start (GitHub)",
+ "<h3>TuxoTacho {0}</h3><p>Was neu ist, steht in den Versionshinweisen:</p><p><a href='{1}'>Release {0} auf GitHub</a></p>": "<h3>TuxoTacho {0}</h3><p>What is new is in the release notes:</p><p><a href='{1}'>Release {0} on GitHub</a></p>",
+ "Update-Server nicht erreichbar: {0}": "Update server not reachable: {0}"
 }

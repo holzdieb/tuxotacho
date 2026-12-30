@@ -43,7 +43,7 @@ Version:        $VERSION
 Release:        1
 Summary:        Download and analyse tachograph driver cards
 License:        GPL-3.0-or-later
-URL:            https://codeberg.org/holzdieb/tuxotacho
+URL:            https://github.com/holzdieb/tuxotacho
 BuildArch:      x86_64
 AutoReqProv:    no
 # package names differ between Fedora and openSUSE, hence the "or"

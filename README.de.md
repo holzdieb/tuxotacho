@@ -57,12 +57,15 @@ unter *Extras › Einstellungen › Sprache / Language* (wirkt nach einem Neusta
   ganze Jahr, ein Monat im Kalender schaltet auf diesen Monat um.
 - **Mindestlohn-Prüfung** (MiLoG: 13,90 €/h in 2026, 14,60 €/h ab 2027): Bruttostundenlohn oder Festgehalt in der
   Seitenleiste eintragen; ein Monat unter dem Mindestlohn wird sofort rot angezeigt.
-- **Updates**: TuxoTacho sucht bei jedem Start auf Codeberg nach einer neuen Version (auch Hilfe › Nach Updates suchen; abschaltbar in den Einstellungen). Ein Klick installiert sie: Skript-Installationen werden im Programmordner aktualisiert, das AppImage wird ersetzt, .deb/.rpm-Installationen bekommen das neue Paket über apt/dnf/zypper (Passwortabfrage). Danach startet TuxoTacho von selbst neu.
+- **Updates**: TuxoTacho sucht bei jedem Start auf GitHub nach einer neuen Version (auch Hilfe › Nach Updates suchen; abschaltbar in den Einstellungen). Ein Klick installiert sie: Skript-Installationen werden im Programmordner aktualisiert, das AppImage wird ersetzt, .deb/.rpm-Installationen bekommen das neue Paket über apt/dnf/zypper (Passwortabfrage). Danach startet TuxoTacho von selbst neu.
 
 ## Download
 
 Versionen (Quellarchiv, .deb, .rpm, AppImage, Windows-Setup):
-https://codeberg.org/holzdieb/tuxotacho/releases
+https://github.com/holzdieb/tuxotacho/releases
+
+TuxoTacho ist von Codeberg zu GitHub umgezogen. Dieses Repository ist jetzt die Hauptadresse, das
+Codeberg-Repository wird nicht mehr aktualisiert.
 
 Was sich in jeder Version geändert hat, steht in der [Versionshistorie](CHANGELOG.md).
 

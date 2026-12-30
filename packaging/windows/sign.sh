@@ -13,7 +13,7 @@ set -eu
 f="$1"
 [ -n "${TUXOTACHO_SIGN_PFX:-}${TUXOTACHO_SIGN_PKCS11_MODULE:-}" ] || exit 0
 ts="${TUXOTACHO_SIGN_TS:-http://time.certum.pl}"
-set -- -h sha256 -n "TuxoTacho" -i "https://codeberg.org/holzdieb/tuxotacho"
+set -- -h sha256 -n "TuxoTacho" -i "https://github.com/holzdieb/tuxotacho"
 [ "$ts" = none ] || set -- "$@" -t "$ts"
 if [ -n "${TUXOTACHO_SIGN_PFX:-}" ]; then
     set -- "$@" -pkcs12 "$TUXOTACHO_SIGN_PFX"

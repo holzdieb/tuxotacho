@@ -1,11 +1,14 @@
 # Versionshistorie
 
 Alle Änderungen an TuxoTacho, die neueste Version oben. Der Abschnitt einer Version wird beim Release
-automatisch als Text auf die Release-Seiten von [Codeberg](https://codeberg.org/holzdieb/tuxotacho/releases)
-und [GitHub](https://github.com/holzdieb/tuxotacho/releases) übernommen. Die Pakete der beiden neuesten
-Versionen liegen dort zum Herunterladen.
+automatisch als Text auf die [Release-Seite auf GitHub](https://github.com/holzdieb/tuxotacho/releases)
+übernommen. Die Pakete der beiden neuesten Versionen liegen dort zum Herunterladen.
 
 ## Nächste Version
+
+- TuxoTacho ist von Codeberg zu GitHub umgezogen. Die Update-Suche fragt jetzt GitHub, Codeberg nur noch,
+  wenn GitHub nicht erreichbar ist. Diese Version kommt noch einmal auf beide Seiten, damit ältere
+  Installationen sie finden.
 
 - Gesamtansicht über alle Karten eines Fahrers: Beim Öffnen werden auch die Tage der alten (abgelaufenen oder
   ersetzten) Karte aus dem Archiv ergänzt. Erkannt wird derselbe Fahrer an der Fahrerkennung oder an Name

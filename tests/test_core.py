@@ -645,3 +645,19 @@ def test_full_history_from_the_old_card_and_single_driver(tmp_path, monkeypatch)
     assert years == {2025, 2026} and d.card_number == "DF00000012345601"
     groups = archive.drivers_in_archive()
     assert len(groups) == 1 and archive.newest_file(groups[0]) != p_old
+
+
+def test_update_asks_github_first_and_codeberg_only_as_fallback(monkeypatch):
+    import json
+    from tuxotacho import updater
+    asked = []
+    def get(url):
+        asked.append(url)
+        if "api.github.com" in url:
+            raise updater.UpdateError("offline")
+        return json.dumps([{"tag_name": "v9.9.9", "html_url": "cb", "body": "", "assets": []}]).encode()
+    monkeypatch.setattr(updater, "_get", get)
+    rel = updater.latest_release()
+    assert "api.github.com" in asked[0] and "codeberg.org" in asked[1] and rel.version == "9.9.9"
+    monkeypatch.setattr(updater, "_get", lambda url: json.dumps([{"tag_name": "v9.9.8", "html_url": "gh", "assets": []}]).encode())
+    assert updater.latest_release().source_url.startswith("https://github.com/holzdieb/tuxotacho/archive/refs/tags/")

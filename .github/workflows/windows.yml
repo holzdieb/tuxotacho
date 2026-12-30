@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Christian Rumpf
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Windows setup, built on Linux and signed by SignPath (SignPath Foundation certificate).
-# Runs on the GitHub mirror of https://codeberg.org/holzdieb/tuxotacho.
+# Runs on https://github.com/holzdieb/tuxotacho.
 # Repository settings needed: secret SIGNPATH_API_TOKEN, variables SIGNPATH_ORGANIZATION_ID
 # and SIGNPATH_PROJECT_SLUG. Without them the setup is built unsigned.
 name: Windows-Setup

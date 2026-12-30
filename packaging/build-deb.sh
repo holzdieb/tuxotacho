@@ -53,7 +53,7 @@ Installed-Size: $SIZE
 Depends: python3 (>= 3.10), python3-venv, python3-pyscard, pcscd, libccid, libegl1, libgl1, libxkbcommon0, libxkbcommon-x11-0, libxcb-cursor0, libxcb-icccm4, libxcb-keysyms1, libxcb-shape0, libfontconfig1, libdbus-1-3, libglib2.0-0t64 | libglib2.0-0, libgssapi-krb5-2
 Recommends: pcsc-tools
 Maintainer: Christian Rumpf <holzdieb@noreply.codeberg.org>
-Homepage: https://codeberg.org/holzdieb/tuxotacho
+Homepage: https://github.com/holzdieb/tuxotacho
 Description: download and analyse tachograph driver cards
  TuxoTacho reads driver cards with any PC/SC card reader, writes the download
  record to the card and analyses driver card and vehicle unit files (.DDD)

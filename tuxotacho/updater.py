@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Christian Rumpf
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Look for a newer version on Codeberg and install it.
+"""Look for a newer version on GitHub (formerly Codeberg) and install it.
 
 Kinds of installation:
 - "source": install.sh with an editable pip install. The program files live in a folder the
@@ -32,7 +32,9 @@ from pathlib import Path
 from . import __version__
 
 REPO = os.environ.get("TUXOTACHO_REPO", "holzdieb/tuxotacho")
-SERVER = os.environ.get("TUXOTACHO_UPDATE_SERVER", "https://codeberg.org")
+GITHUB_API = os.environ.get("TUXOTACHO_UPDATE_API", "https://api.github.com")
+GITHUB = "https://github.com"
+SERVER = os.environ.get("TUXOTACHO_UPDATE_SERVER", "https://codeberg.org")   # old home, fallback only
 TIMEOUT = 15
 
 
@@ -80,11 +82,42 @@ def _get(url: str) -> bytes:
         with urllib.request.urlopen(req, timeout=TIMEOUT, context=_ssl_context()) as r:
             return r.read()
     except OSError as e:
-        raise UpdateError(_("Codeberg nicht erreichbar: {0}").format(e)) from e
+        raise UpdateError(_("Update-Server nicht erreichbar: {0}").format(e)) from e
 
 
 def latest_release() -> Release | None:
-    """Newest release (or tag, if there are no releases) on Codeberg."""
+    """Newest release on GitHub; Codeberg only if GitHub cannot be reached."""
+    try:
+        return _latest_github()
+    except UpdateError:
+        return _latest_codeberg()
+
+
+def _asset(r: dict, ext: str) -> str:
+    return next((a.get("browser_download_url", "") for a in r.get("assets") or []
+                 if a.get("name", "").endswith(ext)), "")
+
+
+def _latest_github() -> Release | None:
+    api = f"{GITHUB_API}/repos/{REPO}"
+    found: list[Release] = []
+    try:
+        rels = json.loads(_get(f"{api}/releases?per_page=20"))
+    except ValueError:
+        rels = []
+    for r in rels if isinstance(rels, list) else []:
+        if r.get("draft") or r.get("prerelease"):
+            continue
+        tag = r.get("tag_name", "")
+        found.append(Release(tag.lstrip("v"), tag, r.get("html_url", ""),
+                             f"{GITHUB}/{REPO}/archive/refs/tags/{tag}.tar.gz", _asset(r, ".deb"), r.get("body", ""),
+                             _asset(r, ".AppImage"), _asset(r, ".rpm"), _asset(r, "-setup.exe")))
+    if not found:
+        return None
+    return max(found, key=lambda r: parse_version(r.version))
+
+
+def _latest_codeberg() -> Release | None:
     api = f"{SERVER}/api/v1/repos/{REPO}"
     found: list[Release] = []
     try:
@@ -95,11 +128,9 @@ def latest_release() -> Release | None:
         if r.get("draft") or r.get("prerelease"):
             continue
         tag = r.get("tag_name", "")
-        asset = lambda ext: next((a.get("browser_download_url", "") for a in r.get("assets") or []
-                                  if a.get("name", "").endswith(ext)), "")
         found.append(Release(tag.lstrip("v"), tag, r.get("html_url", ""),
-                             f"{SERVER}/{REPO}/archive/{tag}.tar.gz", asset(".deb"), r.get("body", ""),
-                             asset(".AppImage"), asset(".rpm"), asset("-setup.exe")))
+                             f"{SERVER}/{REPO}/archive/{tag}.tar.gz", _asset(r, ".deb"), r.get("body", ""),
+                             _asset(r, ".AppImage"), _asset(r, ".rpm"), _asset(r, "-setup.exe")))
     if not found:
         try:
             tags = json.loads(_get(f"{api}/tags?limit=50"))
