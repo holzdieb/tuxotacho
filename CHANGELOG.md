@@ -5,6 +5,12 @@ automatisch als Text auf die Release-Seiten von [Codeberg](https://codeberg.org/
 und [GitHub](https://github.com/holzdieb/tuxotacho/releases) übernommen. Die Pakete der beiden neuesten
 Versionen liegen dort zum Herunterladen.
 
+## Nächste Version
+
+- Gesamtansicht über alle Karten eines Fahrers: Beim Öffnen werden auch die Tage der alten (abgelaufenen oder
+  ersetzten) Karte aus dem Archiv ergänzt. Erkannt wird derselbe Fahrer an der Fahrerkennung oder an Name
+  und Geburtsdatum.
+
 ## 0.9.13 – 30.12.2026
 
 - Abgelaufene Fahrerkarte: Ist die neuere Karte desselben Fahrers schon im Archiv, erscheint kein roter Hinweis

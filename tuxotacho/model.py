@@ -74,6 +74,15 @@ class DriverData:
         n = f"{self.surname}, {self.first_names}".strip(", ")
         return n or self.card_number or _("Unbekannt")
 
+    def same_driver(self, other: "DriverData") -> bool:
+        """Same card, a renewed/replaced card (same 14-character driver identification) or the same
+        person (name and date of birth)."""
+        a, b = self.card_number, other.card_number
+        if a and b and (a == b or (len(a) >= 14 and a[:14] == b[:14])):
+            return True
+        return bool(self.surname and self.birth_date and (self.surname, self.first_names, self.birth_date)
+                    == (other.surname, other.first_names, other.birth_date))
+
     def add_history(self, older: list["DriverData"]) -> int:
         """Complete this download with days from older downloads of the same card.
 
@@ -85,7 +94,7 @@ class DriverData:
         added = 0
         used = 0
         for od in sorted(older, key=lambda x: x.download_time or datetime.min.replace(tzinfo=timezone.utc), reverse=True):
-            if od.card_number != self.card_number:
+            if not self.same_driver(od):
                 continue
             new = [d for d in od.days if d.date not in have and (first is None or d.date < first)]
             if not new:

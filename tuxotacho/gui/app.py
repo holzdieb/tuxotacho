@@ -2232,7 +2232,7 @@ class MainWindow(QMainWindow):
                 d = parsed.to_driver()
                 if self.cfg.get("use_archive", True):
                     try:
-                        d.add_history(archive.card_history(d.card_number))
+                        d.add_history(archive.card_history(d.card_number, driver=d))
                     except Exception:
                         log.exception("Archivdaten nicht übernommen")
                 view = DriverView(d, self, parsed)

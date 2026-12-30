@@ -615,3 +615,19 @@ def test_expired_card_with_successor_in_archive(tmp_path, monkeypatch):
     s = archive.successor_card("DF00000012345600", "Mustermann, Max", old_exp)
     assert s is not None and s.key == "DF00000012345601"
     assert archive.successor_card("DF00000012345601", "Mustermann, Max", new_exp) is None
+
+
+def test_archive_history_includes_the_old_card(tmp_path, monkeypatch):
+    from tuxotacho import archive
+    monkeypatch.setenv("TUXOTACHO_ARCHIVE", str(tmp_path))
+    old = card_file(normal_week(datetime(2025, 10, 6, 6, tzinfo=UTC)), card_no="DF00000012345600",
+                    expiry=datetime(2025, 11, 10, tzinfo=UTC))
+    new = card_file(normal_week(datetime(2026, 10, 5, 6, tzinfo=UTC)), card_no="DF00000012345601")
+    other = card_file(normal_week(datetime(2025, 9, 1, 6, tzinfo=UTC)), card_no="DF00000099999901",
+                      surname="Anders", first="Anna")
+    for raw, when in ((old, datetime(2025, 11, 1, tzinfo=UTC)), (new, datetime(2026, 10, 12, tzinfo=UTC)),
+                      (other, datetime(2025, 9, 8, tzinfo=UTC))):
+        archive.store(raw, load_bytes(raw), when)
+    d = load_bytes(new).to_driver()
+    added = d.add_history(archive.card_history(d.card_number, driver=d))
+    assert added > 0 and d.days[0].date.year == 2025 and d.days[0].date.month == 10   # old card, not Anna

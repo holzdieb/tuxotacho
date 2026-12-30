@@ -133,30 +133,49 @@ def ddd_files(folder: Path) -> list[Path]:
 _history_cache: dict = {}
 
 
-def card_history(card_number: str, skip: Path | None = None) -> list:
-    """DriverData of every archived download of this card (parsed once per file and change time)."""
+def card_history(card_number: str, skip: Path | None = None, driver=None) -> list:
+    """DriverData of every archived download of this card and, with driver given, of the driver's
+    other cards (renewed or replaced card).  Each file is parsed once per change time."""
     from .parsers import load_bytes, download_time_from_name
-    folder = base_dir() / "Fahrer" / _clean(card_number)
+    root = base_dir() / "Fahrer"
     out = []
-    if not card_number or not folder.is_dir():
+    if not card_number or not root.is_dir():
         return out
-    for p in ddd_files(folder):
+    folders = [root / _clean(card_number)]
+    if driver is not None:
+        for f in sorted(p for p in root.iterdir() if p.is_dir()):
+            if f not in folders and len(card_number) >= 14 and f.name[:14] == _clean(card_number)[:14]:
+                folders.append(f)
+            elif f not in folders:
+                files = ddd_files(f)
+                d = _parse_cached(files[0]) if files else None
+                if d is not None and driver.same_driver(d):
+                    folders.append(f)
+    files = [p for f in folders if f.is_dir() for p in ddd_files(f)]
+    for p in files:
         if skip is not None and p.resolve() == Path(skip).resolve():
             continue
-        try:
-            key = (str(p), p.stat().st_mtime)
-            d = _history_cache.get(key)
-            if d is None:
-                parsed = load_bytes(p.read_bytes())
-                if not isinstance(parsed, CardFile):
-                    continue
-                parsed.download_time = download_time_from_name(str(p))
-                d = parsed.to_driver(verify=False)
-                _history_cache[key] = d
+        d = _parse_cached(p)
+        if d is not None:
             out.append(d)
-        except Exception:      # a damaged file must not stop the others
-            continue
     return out
+
+
+def _parse_cached(p: Path):
+    from .parsers import load_bytes, download_time_from_name
+    try:
+        key = (str(p), p.stat().st_mtime)
+        d = _history_cache.get(key)
+        if d is None:
+            parsed = load_bytes(p.read_bytes())
+            if not isinstance(parsed, CardFile):
+                return None
+            parsed.download_time = download_time_from_name(str(p))
+            d = parsed.to_driver(verify=False)
+            _history_cache[key] = d
+        return d
+    except Exception:
+        return None
 
 
 def scan() -> list[ArchiveEntry]:
