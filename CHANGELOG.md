@@ -5,8 +5,10 @@ automatisch als Text auf die Release-Seiten von [Codeberg](https://codeberg.org/
 und [GitHub](https://github.com/holzdieb/tuxotacho/releases) übernommen. Die Pakete der beiden neuesten
 Versionen liegen dort zum Herunterladen.
 
-## Nächste Version
+## 0.9.13 – 30.12.2026
 
+- Abgelaufene Fahrerkarte: Ist die neuere Karte desselben Fahrers schon im Archiv, erscheint kein roter Hinweis
+  mehr, nur einmal ein Fenster, die alte Karte nicht mehr zu verwenden.
 - Archiv in der Auswertung: Beim Öffnen einer Fahrerkarte werden ältere Tage aus allen früheren Downloads
   dieser Karte im Archiv automatisch ergänzt. Die Karte selbst speichert nur etwa ein Jahr, ältere Tage
   werden überschrieben. Jeder Download bleibt weiterhin als eigene Datei gespeichert. In der Seitenleiste

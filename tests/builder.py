@@ -66,7 +66,8 @@ def schedule(start: datetime, plan: list[tuple[str, float]]):
 
 
 def card_file(intervals, surname="Mustermann", first="Max", card_no="DF00000012345601",
-              last_download: datetime | None = None, gen2: bool = False) -> bytes:
+              last_download: datetime | None = None, gen2: bool = False,
+              expiry: datetime | None = None) -> bytes:
     out = bytearray()
 
     def tlv(fid, app, val):
@@ -83,7 +84,7 @@ def card_file(intervals, surname="Mustermann", first="Max", card_no="DF000000123
     app = bytes([1]) + b"\x00\x01" + bytes([12, 24]) + act_len.to_bytes(2, "big") + (84).to_bytes(2, "big") + bytes([112])
     tlv(0x0501, 0, app)
     ident = (bytes([0x0D]) + card_no.encode() + name("KBA Flensburg") + tr(datetime(2022, 1, 1, tzinfo=UTC)) +
-             tr(datetime(2022, 1, 1, tzinfo=UTC)) + tr(datetime(2027, 1, 1, tzinfo=UTC)) +
+             tr(datetime(2022, 1, 1, tzinfo=UTC)) + tr(expiry or datetime(2027, 1, 1, tzinfo=UTC)) +
              name(surname) + name(first) + b"\x19\x80\x05\x17" + b"de")
     tlv(0x0520, 0, ident)
     # events: 6 types x 12 records x 24 bytes, one "driving without card" event

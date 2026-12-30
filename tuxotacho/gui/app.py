@@ -593,7 +593,11 @@ class DriverView(QWidget):
             v.addWidget(RemainingSummary(self))
         if self.card is not None:
             exp = self.card.identification.get("card", {}).get("expiry_date")
-            if isinstance(exp, datetime) and exp - datetime.now(timezone.utc) <= timedelta(days=archive.EXPIRY_WARN_DAYS):
+            try:
+                succ = archive.successor_card(d.card_number, d.display_name, exp)
+            except Exception:
+                succ = None
+            if succ is None and isinstance(exp, datetime) and exp - datetime.now(timezone.utc) <= timedelta(days=archive.EXPIRY_WARN_DAYS):
                 left = (exp - datetime.now(timezone.utc)).days
                 msg = (_('Fahrerkarte abgelaufen seit {0}').format(fdt(exp, tz, '%d.%m.%Y')) if left < 0 else
                        _('Fahrerkarte läuft am {0} ab (noch {1} Tage) – neue Karte spätestens 15 Werktage vorher beantragen.').format(fdt(exp, tz, '%d.%m.%Y'), left))
@@ -2054,7 +2058,25 @@ class MainWindow(QMainWindow):
 
     def check_expiry(self, card_number: str, name: str, expiry):
         """Monthly reminder starting ~6 months before the driver card expires."""
-        if not isinstance(expiry, datetime) or not archive.expiry_reminder_due(self.cfg, card_number, expiry):
+        if not isinstance(expiry, datetime):
+            return
+        try:
+            succ = archive.successor_card(card_number, name, expiry)
+        except Exception:
+            succ = None
+        if succ is not None:
+            # the newer card has been read already: only once say that the old one must not be used
+            acked = self.cfg.setdefault("expired_ack", [])
+            if expiry < datetime.now(timezone.utc) and card_number not in acked:
+                acked.append(card_number)
+                archive.save_config(self.cfg)
+                QMessageBox.information(self, _("Abgelaufene Fahrerkarte"), _(
+                    "Die Fahrerkarte {0} ist seit {1} abgelaufen. Von {2} ist bereits die neuere Karte {3} "
+                    "(gültig bis {4}) im Archiv.\n\nAchte darauf, die alte Karte nicht mehr zu verwenden. "
+                    "Die Daten der alten Karte bleiben im Archiv und können weiter ausgewertet werden.").format(
+                        card_number, fdt(expiry, self.tz, "%d.%m.%Y"), name, succ.key, fdt(succ.expiry, self.tz, "%d.%m.%Y")))
+            return
+        if not archive.expiry_reminder_due(self.cfg, card_number, expiry):
             return
         now = datetime.now(timezone.utc)
         days = (expiry - now).days

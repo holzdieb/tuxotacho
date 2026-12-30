@@ -206,6 +206,21 @@ def expiry_reminder_due(cfg: dict, card_number: str, expiry: datetime | None,
     return cfg.get("expiry_reminded", {}).get(card_number) != month
 
 
+def successor_card(card_number: str, name: str, expiry) -> ArchiveEntry | None:
+    """A newer driver card of the same driver in the archive (same 14-digit driver identification
+    or same name) that is valid longer than this one."""
+    if not isinstance(expiry, datetime):
+        return None
+    best = None
+    for e in scan():
+        if e.kind != "Fahrer" or e.key == card_number or not isinstance(e.expiry, datetime):
+            continue
+        same = (len(card_number) >= 14 and e.key[:14] == card_number[:14]) or (name and e.label == name)
+        if same and e.expiry > expiry and (best is None or e.expiry > best.expiry):
+            best = e
+    return best
+
+
 def mark_expiry_reminded(cfg: dict, card_number: str, now: datetime | None = None):
     now = now or datetime.now(timezone.utc)
     cfg.setdefault("expiry_reminded", {})[card_number] = now.strftime("%Y-%m")

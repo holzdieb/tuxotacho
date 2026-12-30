@@ -1043,5 +1043,7 @@
  "Aus dem Archiv": "From the archive",
  "+{0} ältere Tage aus {1} früheren Downloads": "+{0} older days from {1} earlier downloads",
  "Ältere Tage aus früheren Downloads im Archiv dazunehmen": "Add older days from earlier downloads in the archive",
- "Die Karte speichert nur etwa ein Jahr. Ältere Tage stehen in früheren Downloads und werden beim Öffnen einer Karte automatisch ergänzt.": "The card keeps only about a year. Older days are in earlier downloads and are added automatically when a card is opened."
+ "Die Karte speichert nur etwa ein Jahr. Ältere Tage stehen in früheren Downloads und werden beim Öffnen einer Karte automatisch ergänzt.": "The card keeps only about a year. Older days are in earlier downloads and are added automatically when a card is opened.",
+ "Abgelaufene Fahrerkarte": "Expired driver card",
+ "Die Fahrerkarte {0} ist seit {1} abgelaufen. Von {2} ist bereits die neuere Karte {3} (gültig bis {4}) im Archiv.\n\nAchte darauf, die alte Karte nicht mehr zu verwenden. Die Daten der alten Karte bleiben im Archiv und können weiter ausgewertet werden.": "Driver card {0} expired on {1}. The newer card {3} of {2} (valid until {4}) is already in the archive.\n\nMake sure you no longer use the old card. Its data stays in the archive and can still be analysed."
 }
