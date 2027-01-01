@@ -552,6 +552,13 @@ class DriverView(QWidget):
             pairs.append((_("Kartennummer"), d.card_number or "-"))
         self.base_pairs = pairs
         self.months, self.years = summarise(an, tz)
+        from ..analysis.posting import posting_by_month
+        try:
+            home = self.win.cfg.get("establishment") or d.nation or "D"
+            self.postings = posting_by_month(an, home, tz)
+        except Exception:
+            log.exception("Auslandszeiten nicht ermittelt")
+            self.postings = {}
         if not hasattr(self, "side_period"):
             self.side_period = (self.years[-1].year, None) if self.years else None
         self.info_pairs = self.side_pairs()
@@ -821,7 +828,9 @@ class DriverView(QWidget):
 
     def wage_check(self, p):
         from ..analysis.wage import check
-        return check(self.pay(), p.year, p.month, p.driving + p.work + p.available, p.partial)
+        posting = self.postings.get((p.year, p.month)) if p.month else None
+        return check(self.pay(), p.year, p.month, p.driving + p.work + p.available, p.partial, posting,
+                     self.win.cfg.get("pln_eur"))
 
     def side_pairs(self) -> list:
         """Card data plus the performance of the selected year or month."""
@@ -852,11 +861,24 @@ class DriverView(QWidget):
                     pairs.append((_("Mindestlohn"), ("<span style='color:#c0392b'><b>" + _("✘ unterschritten: {0}").format(
                         ", ".join(low)) + "</b></span>") if low else
                         "<span style='color:#27ae60'><b>" + _("✔ in allen Monaten eingehalten") + "</b></span>"))
+                    unsure = [m.label for m, c in zip(months, checks) if c.hint]
+                    if unsure:
+                        pairs.append(("", "<span style='color:#d35400'>" + _(
+                            "Hinweis: Auslandszeiten nicht eindeutig in {0} – Monat anklicken für Details").format(
+                            ", ".join(unsure)) + "</span>"))
             else:
                 c = self.wage_check(p)
                 if c.status != "none":
                     col = {"ok": "#27ae60", "low": "#c0392b"}.get(c.status, "gray")
                     pairs.append((_("Mindestlohn"), f"<span style='color:{col}'><b>{c.text}</b></span>"))
+                    if c.hint:
+                        pairs.append(("", f"<span style='color:#d35400'>{c.hint}</span>"))
+                mp = self.postings.get((year, month))
+                if c.abroad is None and mp is not None and mp.foreign():
+                    from ..analysis.posting import country_lines
+                    c.abroad = country_lines(mp, date(year, month, 1))
+                for line in c.abroad or []:
+                    pairs.append((_("Ausland"), line))
         links = ["<a href='pay'>" + _("Lohn eintragen …") + "</a>"]
         if month is not None:
             links.append("<a href='year'>" + _("ganzes Jahr") + "</a>")
@@ -1703,6 +1725,14 @@ class SettingsDialog(QDialog):
                                       "und werden beim Öffnen einer Karte automatisch ergänzt."))
         self.use_archive.setChecked(cfg.get("use_archive", True))
         f.addRow("", self.use_archive)
+        from ..analysis.posting import PLN_PER_EUR
+        self.pln = QDoubleSpinBox()
+        self.pln.setRange(1.0, 10.0)
+        self.pln.setDecimals(4)
+        self.pln.setSingleStep(0.01)
+        self.pln.setValue(float(cfg.get("pln_eur", PLN_PER_EUR)))
+        self.pln.setToolTip(_("Für den polnischen Mindestlohn bei Entsendungen nach Polen."))
+        f.addRow(_("Wechselkurs Złoty je Euro"), self.pln)
         self.auto = QCheckBox(_("Fahrerkarte beim Stecken sofort auslesen (sonst nur erkennen und anzeigen)"))
         self.auto.setChecked(cfg.get("auto_read", True))
         f.addRow(self.auto)
@@ -1739,7 +1769,8 @@ class SettingsDialog(QDialog):
                  auto_read=self.auto.isChecked(), language=self.lang.currentData(),
                  update_check=self.updates.isChecked(), timesheet_before=self.ts_before.value(),
                  timesheet_after=self.ts_after.value(), departure_check=self.departure.value(),
-                 loading_hint=self.loading.isChecked(), use_archive=self.use_archive.isChecked())
+                 loading_hint=self.loading.isChecked(), use_archive=self.use_archive.isChecked(),
+                 pln_eur=round(self.pln.value(), 4))
         return c
 
 
@@ -2445,6 +2476,7 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(1000, self.switch_language)
             return
         set_qt_language(i18n.set_language(self.cfg.get("language", "auto")))
+        archive.clear_cache()           # parsed files hold texts in the old language
         tabs = []
         for i in range(self.docs.count()):
             v = self.docs.widget(i)

@@ -60,7 +60,8 @@ desktop language (English for any other language). Change it under *Tools › Se
 - **Reports** as PDF or HTML.
 - **Monthly and yearly performance** in the sidebar (working days, working time, driving time, km): the year is
   shown by default, choosing a month in the calendar switches to that month.
-- **Minimum wage check** (German MiLoG: 13.90 €/h in 2026, 14.60 €/h from 2027): enter the gross hourly wage or the
+- **Minimum wage check** (German MiLoG: 13.90 €/h in 2026, 14.60 €/h from 2027; for cabotage and cross-trade
+  the minimum wage of the Netherlands, France or Poland, worked out from border crossings and load/unload entries): enter the gross hourly wage or the
   fixed monthly salary in the sidebar; a month below the minimum wage is shown in red right away.
 - **Updates**: at every start TuxoTacho looks for a new version on GitHub (also Help › Check for updates;
   can be switched off in the settings). One click installs it: script installations are updated in place,

@@ -1044,5 +1044,19 @@
  "Beim Start nach einer neuen Version suchen (GitHub)": "Look for a new version at start (GitHub)",
  "<h3>TuxoTacho {0}</h3><p>Was neu ist, steht in den Versionshinweisen:</p><p><a href='{1}'>Release {0} auf GitHub</a></p>": "<h3>TuxoTacho {0}</h3><p>What is new is in the release notes:</p><p><a href='{1}'>Release {0} on GitHub</a></p>",
  "Update-Server nicht erreichbar: {0}": "Update server not reachable: {0}",
- "Eine andere Sprache gilt, sobald der Assistent abgeschlossen ist.": "A different language takes effect when the assistant is finished."
+ "Eine andere Sprache gilt, sobald der Assistent abgeschlossen ist.": "A different language takes effect when the assistant is finished.",
+ " · Mindestlohn {0}/h": " · minimum wage {0}/h",
+ "Dreiländerverkehr": "cross-trade",
+ "Kabotage": "cabotage",
+ "Land unbekannt": "Country unknown",
+ "{0} h Entsendung ({1})": "{0} h posting ({1})",
+ "{0} h Transit/bilateral": "{0} h transit/bilateral",
+ "{0} h nicht eindeutig": "{0} h not clear",
+ "Hinweis: Falls die nicht eindeutige Zeit im Ausland Kabotage oder Dreiländerverkehr war, könnten bis zu {0} fehlen.": "Note: if the unclear time abroad was cabotage or cross-trade, up to {0} could be missing.",
+ "✔ Mindestlohn eingehalten (mit Entsendungen mindestens {0})": "✔ minimum wage met (with postings at least {0})",
+ "✘ {0} unter dem Mindestlohn (Heimatland und Entsendungen: mindestens {1})": "✘ {0} below the minimum wage (home country and postings: at least {1})",
+ "Ausland": "Abroad",
+ "Für den polnischen Mindestlohn bei Entsendungen nach Polen.": "For the Polish minimum wage when posted to Poland.",
+ "Hinweis: Auslandszeiten nicht eindeutig in {0} – Monat anklicken für Details": "Note: time abroad not clear in {0} – click the month for details",
+ "Wechselkurs Złoty je Euro": "Exchange rate złoty per euro"
 }

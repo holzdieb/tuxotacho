@@ -133,6 +133,10 @@ def ddd_files(folder: Path) -> list[Path]:
 _history_cache: dict = {}
 
 
+def clear_cache():
+    _history_cache.clear()
+
+
 def card_history(card_number: str, skip: Path | None = None, driver=None) -> list:
     """DriverData of every archived download of this card and, with driver given, of the driver's
     other cards (renewed or replaced card).  Each file is parsed once per change time."""

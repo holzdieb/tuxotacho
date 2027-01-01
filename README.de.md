@@ -55,7 +55,8 @@ unter *Extras › Einstellungen › Sprache / Language* (wirkt sofort) oder einm
 - **Berichte** als PDF oder HTML.
 - **Monats- und Jahresleistung** in der Seitenleiste (Arbeitstage, Arbeitszeit, Lenkzeit, km): Standard ist das
   ganze Jahr, ein Monat im Kalender schaltet auf diesen Monat um.
-- **Mindestlohn-Prüfung** (MiLoG: 13,90 €/h in 2026, 14,60 €/h ab 2027): Bruttostundenlohn oder Festgehalt in der
+- **Mindestlohn-Prüfung** (MiLoG: 13,90 €/h in 2026, 14,60 €/h ab 2027; bei Kabotage und Dreiländerverkehr der
+  Mindestlohn der Niederlande, Frankreichs oder Polens, ermittelt aus Grenzübertritten und Be-/Entladungen): Bruttostundenlohn oder Festgehalt in der
   Seitenleiste eintragen; ein Monat unter dem Mindestlohn wird sofort rot angezeigt.
 - **Updates**: TuxoTacho sucht bei jedem Start auf GitHub nach einer neuen Version (auch Hilfe › Nach Updates suchen; abschaltbar in den Einstellungen). Ein Klick installiert sie: Skript-Installationen werden im Programmordner aktualisiert, das AppImage wird ersetzt, .deb/.rpm-Installationen bekommen das neue Paket über apt/dnf/zypper (Passwortabfrage). Danach startet TuxoTacho von selbst neu.
 

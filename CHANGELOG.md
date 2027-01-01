@@ -4,8 +4,14 @@ Alle Änderungen an TuxoTacho, die neueste Version oben. Der Abschnitt einer Ver
 automatisch als Text auf die [Release-Seite auf GitHub](https://github.com/holzdieb/tuxotacho/releases)
 übernommen. Die Pakete der beiden neuesten Versionen liegen dort zum Herunterladen.
 
-## Nächste Version
+## 0.9.14 – 01.01.2027
 
+- Mindestlohn im Ausland: Aus Grenzübertritten, Orten und Be-/Entladungen ermittelt TuxoTacho, wie lange der
+  Fahrer in welchem Land gearbeitet hat. Kabotage und Dreiländerverkehr gelten als Entsendung
+  (Richtlinie (EU) 2020/1057), dort zählt der Mindestlohn des Landes (Deutschland, Niederlande, Frankreich,
+  Polen). Transit und bilaterale Fahrten zählen mit dem Lohn des Heimatlands. Was sich aus der Karte nicht
+  sicher erkennen lässt (z. B. keine Be-/Entladeeinträge auf älteren Karten), erscheint als Hinweis.
+  Heimatland ist der Sitz des Arbeitgebers aus den Einstellungen, sonst das Ausstellerland der Fahrerkarte.
 - Neue Sprachen: Niederländisch, Französisch und Polnisch. Auswahl unter Extras › Einstellungen, "Automatisch"
   nimmt die Sprache des Desktops. Auch Kalender, Monatsnamen und die Knöpfe der Qt-Dialoge folgen der Sprache.
 - Die Sprache wechselt sofort, ohne Neustart. Geöffnete Auswertungen bleiben offen.

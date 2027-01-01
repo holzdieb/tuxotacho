@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from builder import aci, bcd2, name, tr, vreg  # noqa: E402
 
 UTC = timezone.utc
-D, NL = 0x0D, 0x22
+D, NL = 0x0D, 0x26
 DOWNLOAD = datetime(2026, 12, 17, 16, 30, tzinfo=UTC)
 FILE_NAME = "C_20261217_1630_M_Mustermann_DF00001234567800.ddd"
 
@@ -42,7 +42,7 @@ WEEKS = [
      ("Würzburg", "Kassel")],
     [("Kassel", "Hamburg"), ("Hamburg", "Hannover"), ("Hannover", "Mannheim"), ("Mannheim", "Erfurt"),
      ("Erfurt", "Kassel")],
-    [("Kassel", "Rotterdam"), ("Rotterdam", "Köln"), ("Köln", "Nürnberg"), ("Nürnberg", "Frankfurt"),
+    [("Kassel", "Rotterdam"), ("Rotterdam", "Venlo"), ("Venlo", "Nürnberg"), ("Nürnberg", "Frankfurt"),
      ("Frankfurt", "Kassel")],
     [("Kassel", "Leipzig"), ("Leipzig", "München"), ("München", "Würzburg"), ("Würzburg", "Bremen"),
      ("Bremen", "Kassel")],
@@ -113,6 +113,10 @@ def build_intervals():
                 shift["parts"].append((t, e, m[act]))
                 t = e
             shift["end"] = t
+            if not shift["loads"]:
+                # loaded at the start, unloaded at the end of the tour (while working)
+                works = [p for p in shift["parts"] if p[2] == 2]
+                shift["loads"] = [(works[0][0] + timedelta(minutes=5), 1), (works[-1][0] + timedelta(minutes=5), 2)]
             shifts.append(shift)
             if t >= DOWNLOAD - timedelta(hours=1):
                 break

@@ -680,3 +680,37 @@ def test_language_switch_at_runtime_retranslates_tables():
         assert ACTIVITY_LABELS[DRIVE] == "Lenken" and codes.EVENT_TYPES[2] == "Kartenkonflikt"
     finally:
         i18n.set_language(old)
+
+
+def test_posting_rules_and_foreign_minimum_wages():
+    from datetime import date
+    from tuxotacho.analysis.posting import classify, minimum, MonthPosting, POSTED, UNSURE, HOME
+    assert classify("D", "NL", "D") == "bilateral" and classify("NL", "D", "D") == "bilateral"
+    assert classify("NL", "NL", "D") == "cabotage" and classify("NL", "F", "D") == "cross-trade"
+    assert classify(None, "NL", "D") == "unknown"
+    assert minimum("NL", date(2027, 1, 1)) == 15.29 and minimum("D", date(2026, 12, 1)) == 13.90
+    assert minimum("PL", date(2026, 5, 1), 4.0) == round(31.40 / 4.0, 2) and minimum("B", date(2026, 5, 1)) is None
+    mp = MonthPosting("D")
+    mp.add("D", HOME, 100 * 60)
+    mp.add("NL", POSTED, 10 * 60)
+    mp.add("F", UNSURE, 10 * 60)     # F is below D -> no extra
+    required, extra = mp.required(date(2026, 9, 1))
+    assert required == round(100 * 13.90 + 10 * 14.99 + 10 * 13.90, 2) and extra == 0.0
+    from tuxotacho.analysis.wage import check
+    low = check({"type": "hourly", "amount": 14.0}, 2026, 9, 120 * 60, posting=mp)
+    assert low.status == "low" and round(low.missing, 2) == round(10 * (14.99 - 14.0), 2)
+
+
+def test_demo_card_shows_cabotage_in_the_netherlands(tmp_path):
+    import subprocess
+    import sys
+    from datetime import date
+    from zoneinfo import ZoneInfo
+    from pathlib import Path
+    from tuxotacho.parsers import load_file
+    from tuxotacho.analysis.posting import posting_by_month, POSTED
+    subprocess.run([sys.executable, str(Path(__file__).parent / "demo.py"), str(tmp_path), "--long"], check=True,
+                   capture_output=True)
+    d = load_file(str(next(tmp_path.glob("*.ddd")))).to_driver()
+    months = posting_by_month(analyse(d, now=NOW), "D", ZoneInfo("Europe/Berlin"))
+    assert months[(2026, 9)].minutes.get(("NL", POSTED), 0) > 60
