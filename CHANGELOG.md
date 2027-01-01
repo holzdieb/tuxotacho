@@ -6,6 +6,9 @@ automatisch als Text auf die [Release-Seite auf GitHub](https://github.com/holzd
 
 ## Nächste Version
 
+- Neue Sprachen: Niederländisch, Französisch und Polnisch. Auswahl unter Extras › Einstellungen, "Automatisch"
+  nimmt die Sprache des Desktops. Auch Kalender, Monatsnamen und die Knöpfe der Qt-Dialoge folgen der Sprache.
+
 - TuxoTacho ist von Codeberg zu GitHub umgezogen. Die Update-Suche fragt jetzt GitHub, Codeberg nur noch,
   wenn GitHub nicht erreichbar ist. Diese Version kommt noch einmal auf beide Seiten, damit ältere
   Installationen sie finden.

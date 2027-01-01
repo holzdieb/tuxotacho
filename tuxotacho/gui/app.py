@@ -1333,8 +1333,7 @@ class DayCalendar(QCalendarWidget):
         self.setGridVisible(False)
         self.setFirstDayOfWeek(Qt.Monday)
         self.setVerticalHeaderFormat(QCalendarWidget.ISOWeekNumbers)
-        self.setLocale(QLocale(QLocale.German, QLocale.Germany) if i18n.LANG == "de"
-                       else QLocale(QLocale.English, QLocale.UnitedKingdom))
+        self.setLocale(QLocale(QT_LOCALES.get(i18n.LANG, "en_GB")))
         self.clicked.connect(self.on_click)
         self.currentPageChanged.connect(self.on_page)
         self.marked: list = []
@@ -2654,6 +2653,9 @@ Einstufung nach Anhang III RL 2006/22/EG, sowie Arbeitszeitgesetz (§§ 3, 4, 21
 """)
 
 
+QT_LOCALES = {"de": "de_DE", "en": "en_GB", "nl": "nl_NL", "fr": "fr_FR", "pl": "pl_PL"}
+
+
 def apply_theme(app: QApplication):
     app.setStyle(_("Fusion"))
     pal = app.palette()
@@ -2692,6 +2694,12 @@ def run(argv=None) -> int:
     app.setDesktopFileName("tuxotacho")
     app.setWindowIcon(QIcon(str(Path(__file__).resolve().parent.parent / "resources" / "tuxotacho.svg")))
     apply_theme(app)
+    # Qt's own texts (Yes/No, file dialogs) and month names in the user's language
+    QLocale.setDefault(QLocale(QT_LOCALES.get(i18n.LANG, "en_GB")))
+    from PySide6.QtCore import QLibraryInfo, QTranslator
+    qt_tr = QTranslator(app)
+    if i18n.LANG != "en" and qt_tr.load(f"qtbase_{i18n.LANG}", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+        app.installTranslator(qt_tr)
     files = [str(Path(a).resolve()) for a in (argv or sys.argv)[1:] if Path(a).is_file()]
     # single instance: hand files to a running TuxoTacho and quit
     from PySide6.QtNetwork import QLocalServer, QLocalSocket

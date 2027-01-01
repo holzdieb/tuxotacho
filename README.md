@@ -14,8 +14,8 @@ driver card with invented data ("Mustermann, Max") is in [examples/](examples/).
 
 ## Language
 
-The user interface is available in German and English. By default it follows the desktop language
-(German for `de_*`, English for everything else). Change it under *Tools › Settings › Sprache / Language*
+The user interface is available in German, English, Dutch, French and Polish. By default it follows the
+desktop language (English for any other language). Change it under *Tools › Settings › Sprache / Language*
 (takes effect after a restart) or for one start with `TUXOTACHO_LANG=en tuxotacho`.
 
 ## Features

@@ -272,13 +272,19 @@ def test_severity_rows_2024_846():
     assert [cat_below(x * 60, 8, 7) for x in (8.5, 7.5, 6.5)] == ["MI", "SI", "VSI"]
 
 
-def test_english_catalogue_keeps_placeholders():
+def test_catalogues_are_complete_and_keep_placeholders():
     import json
     import re
     from pathlib import Path
-    cat = json.loads((Path(__file__).parent.parent / "tuxotacho" / "locale" / "en.json").read_text(encoding="utf-8"))
-    for de, en in cat.items():
-        assert sorted(re.findall(r"\{(\d+)", de)) == sorted(re.findall(r"\{(\d+)", en)), de
+    from tuxotacho.i18n import LANGUAGES
+    folder = Path(__file__).parent.parent / "tuxotacho" / "locale"
+    en = json.loads((folder / "en.json").read_text(encoding="utf-8"))
+    for lang in set(LANGUAGES) - {"auto", "de"}:
+        cat = json.loads((folder / f"{lang}.json").read_text(encoding="utf-8"))
+        assert set(cat) == set(en), lang
+        for de, text in cat.items():
+            assert sorted(re.findall(r"\{(\d+)", de)) == sorted(re.findall(r"\{(\d+)", text)), (lang, de)
+            assert de.count("<") == text.count("<"), (lang, de)
 
 
 def test_rest_running_at_download_is_not_judged():

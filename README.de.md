@@ -13,7 +13,7 @@ Demo-Fahrerkarte mit Fantasiedaten („Mustermann, Max“) in [examples/](exampl
 
 ## Sprache
 
-Die Oberfläche gibt es auf Deutsch und Englisch. Standard ist die Sprache des Desktops; umstellen
+Die Oberfläche gibt es auf Deutsch, Englisch, Niederländisch, Französisch und Polnisch. Standard ist die Sprache des Desktops; umstellen
 unter *Extras › Einstellungen › Sprache / Language* (wirkt nach einem Neustart) oder einmalig mit
 `TUXOTACHO_LANG=en tuxotacho`.
 

@@ -3,8 +3,8 @@
 """Translations. Source texts are German; other languages come from locale/<lang>.json.
 
 The language is fixed when the program starts (setting "language": auto/de/en, or the
-TUXOTACHO_LANG environment variable). "auto" follows the desktop language: German for
-de_*, English for everything else.
+TUXOTACHO_LANG environment variable). "auto" follows the desktop language: German, Dutch,
+French or Polish if the desktop uses it, English for everything else.
 """
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ import json
 import os
 from pathlib import Path
 
-LANGUAGES = {"auto": "Automatisch / Automatic", "de": "Deutsch", "en": "English"}
+LANGUAGES = {"auto": "Automatisch / Automatic", "de": "Deutsch", "en": "English", "nl": "Nederlands",
+             "fr": "Français", "pl": "Polski"}
 
 
 def _configured() -> str:
@@ -31,7 +32,8 @@ def _system() -> str:
     for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
         v = os.environ.get(var, "")
         if v and v not in ("C", "POSIX", "C.UTF-8"):
-            return "de" if v.lower().startswith("de") else "en"
+            code = v.lower()[:2]
+            return code if code in LANGUAGES else "en"
     return "de"
 
 
