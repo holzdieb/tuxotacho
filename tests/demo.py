@@ -289,9 +289,20 @@ def demo_card() -> bytes:
     return bytes(out)
 
 
+def long_version(weeks: int, download: datetime):
+    """Same driver over more weeks (whole months, e.g. for the minimum wage screenshots)."""
+    global DOWNLOAD, FILE_NAME, WEEKS
+    DOWNLOAD = download
+    FILE_NAME = f"C_{download:%Y%m%d_%H%M}_M_Mustermann_DF00001234567800.ddd"
+    WEEKS = [WEEKS[i % (len(WEEKS) - 1)] for i in range(weeks - 1)] + [WEEKS[-1]]
+
+
 if __name__ == "__main__":
     target = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
     target.mkdir(parents=True, exist_ok=True)
+    if "--long" in sys.argv:
+        # end of August 2026 to the end of the year, downloaded on 4 January 2027
+        long_version(19, datetime(2027, 1, 4, 15, 0, tzinfo=UTC))
     p = target / FILE_NAME
     p.write_bytes(demo_card())
     print(p)
