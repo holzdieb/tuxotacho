@@ -3,14 +3,13 @@
 """Common data model shared by parsers, analysis and GUI."""
 from __future__ import annotations
 
-from .i18n import _
-
+from .i18n import _, N_, table
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 REST, AVAILABLE, WORK, DRIVE, UNKNOWN = 0, 1, 2, 3, 4
-ACTIVITY_LABELS = {REST: _("Ruhe/Pause"), AVAILABLE: _("Bereitschaft"), WORK: _("Arbeit"),
-                   DRIVE: _("Lenken"), UNKNOWN: _("Unbekannt")}
+ACTIVITY_LABELS = table({REST: N_("Ruhe/Pause"), AVAILABLE: N_("Bereitschaft"), WORK: N_("Arbeit"),
+                   DRIVE: N_("Lenken"), UNKNOWN: N_("Unbekannt")})
 ACTIVITY_SHORT = {REST: "R", AVAILABLE: "B", WORK: "A", DRIVE: "L", UNKNOWN: "?"}
 
 
@@ -164,7 +163,7 @@ def td_minutes(td: timedelta) -> int:
     return int(td.total_seconds() // 60)
 
 
-WEEKDAYS = [_("Mo"), _("Di"), _("Mi"), _("Do"), _("Fr"), _("Sa"), _("So")]
+WEEKDAYS = table([N_("Mo"), N_("Di"), N_("Mi"), N_("Do"), N_("Fr"), N_("Sa"), N_("So")])
 
 
 def day_label(d, year_digits: int = 4) -> str:

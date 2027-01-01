@@ -948,12 +948,10 @@
  "In wenigen Schritten richtest du den Kartenleser und die Auswertung ein. Alles lässt sich später ändern, jeder Schritt kann übersprungen werden.": "En quelques étapes, vous configurez le lecteur de carte et l'analyse. Tout peut être modifié plus tard, chaque étape peut être passée.",
  "○ Kartenleser gefunden, keine Karte gesteckt.": "○ Lecteur de carte trouvé, aucune carte insérée.",
  "Gilt für jede Fahrerkarte, für die noch kein eigener Lohn eingetragen ist.": "S'applique à chaque carte de conducteur qui n'a pas encore sa propre rémunération.",
- "Eine andere Sprache gilt nach einem Neustart.": "Une autre langue prend effet après un redémarrage.",
  "Kein Kartenleser gefunden. Du kannst trotzdem weitermachen und den Leser später anschließen.": "Aucun lecteur de carte trouvé. Vous pouvez tout de même continuer et brancher le lecteur plus tard.",
  "Abgleich mit {0} eingerichtet.": "Synchronisation avec {0} configurée.",
  "Karte erkannt – der Kartenleser funktioniert.": "Carte détectée – le lecteur de carte fonctionne.",
  "Einrichtungsassistent …": "Aide à la configuration …",
- "Die neue Sprache gilt nach einem Neustart von TuxoTacho.": "La nouvelle langue prend effet après le redémarrage de TuxoTacho.",
  "Zwei reduzierte Wochenruhezeiten: Ausnahme nicht prüfbar": "Deux repos hebdomadaires réduits : dérogation non vérifiable",
  "Die Ausnahme für den grenzüberschreitenden Güterverkehr gilt erst seit dem 20.08.2020.": "La dérogation pour le transport international de marchandises ne s'applique que depuis le 20/08/2020.",
  "(Ausnahme für den grenzüberschreitenden Güterverkehr in Extras › Regelwerke wählen.)": "(Dérogation pour le transport international de marchandises sous Outils › Choisir la réglementation.)",
@@ -1045,5 +1043,6 @@
  "Die Fahrerkarte {0} ist seit {1} abgelaufen. Von {2} ist bereits die neuere Karte {3} (gültig bis {4}) im Archiv.\n\nAchte darauf, die alte Karte nicht mehr zu verwenden. Die Daten der alten Karte bleiben im Archiv und können weiter ausgewertet werden.": "La carte de conducteur {0} a expiré le {1}. La carte plus récente {3} de {2} (valable jusqu'au {4}) est déjà dans les archives.\n\nVeillez à ne plus utiliser l'ancienne carte. Ses données restent dans les archives et peuvent toujours être analysées.",
  "Beim Start nach einer neuen Version suchen (GitHub)": "Rechercher une nouvelle version au démarrage (GitHub)",
  "<h3>TuxoTacho {0}</h3><p>Was neu ist, steht in den Versionshinweisen:</p><p><a href='{1}'>Release {0} auf GitHub</a></p>": "<h3>TuxoTacho {0}</h3><p>Les nouveautés se trouvent dans les notes de version :</p><p><a href='{1}'>Version {0} sur GitHub</a></p>",
- "Update-Server nicht erreichbar: {0}": "Serveur de mise à jour injoignable : {0}"
+ "Update-Server nicht erreichbar: {0}": "Serveur de mise à jour injoignable : {0}",
+ "Eine andere Sprache gilt, sobald der Assistent abgeschlossen ist.": "Une autre langue prend effet dès que l'assistant est terminé."
 }

@@ -238,7 +238,7 @@ class SetupWizard(QWizard):
         lf = QFormLayout()
         lf.addRow("Sprache / Language", self.lang)
         wl.addLayout(lf)
-        wl.addWidget(note("<span style='color:gray'>" + _("Eine andere Sprache gilt nach einem Neustart.")
+        wl.addWidget(note("<span style='color:gray'>" + _("Eine andere Sprache gilt, sobald der Assistent abgeschlossen ist.")
                           + "</span>"))
         wl.addStretch(1)
         self.reader = ReaderPage(cfg)

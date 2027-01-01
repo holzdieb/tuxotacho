@@ -12,8 +12,7 @@ File = sequence of blocks: SID 0x76, TREP, data.
 """
 from __future__ import annotations
 
-from ..i18n import _
-
+from ..i18n import _, N_, table
 from dataclasses import dataclass, field
 from datetime import timedelta, datetime
 
@@ -23,8 +22,8 @@ from ..model import DayRecord, DriverData, Segment, SpecialCondition, UNKNOWN, m
 from .card import decode_activity_change, gnss_place, gnss_place_auth
 
 TREP_NAMES = {1: "overview", 2: "activities", 3: "events", 4: "speed", 5: "technical"}
-BLOCK_TITLES = {"overview": _("Übersicht"), "activities": _("Tätigkeiten"), "events": _("Ereignisse und Störungen"),
-                "speed": _("Detaillierte Geschwindigkeit"), "technical": _("Technische Daten")}
+BLOCK_TITLES = table({"overview": N_("Übersicht"), "activities": N_("Tätigkeiten"), "events": N_("Ereignisse und Störungen"),
+                "speed": N_("Detaillierte Geschwindigkeit"), "technical": N_("Technische Daten")})
 
 
 @dataclass

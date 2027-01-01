@@ -7,8 +7,7 @@ Paid working time is driving + other work + availability: under the MiLoG availa
 """
 from __future__ import annotations
 
-from ..i18n import _
-
+from ..i18n import _, N_, table
 from dataclasses import dataclass
 from datetime import date
 
@@ -20,7 +19,7 @@ MIN_WAGE = [
     (date(2027, 1, 1), 14.60),
 ]
 
-PAY_TYPES = {"": _("keine Angabe"), "hourly": _("Stundenlohn brutto"), "monthly": _("Festgehalt brutto im Monat")}
+PAY_TYPES = table({"": N_("keine Angabe"), "hourly": N_("Stundenlohn brutto"), "monthly": N_("Festgehalt brutto im Monat")})
 
 
 def minimum_wage(year: int, month: int) -> float | None:

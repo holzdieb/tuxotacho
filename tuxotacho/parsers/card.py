@@ -9,8 +9,7 @@ The file is a concatenation of TLV objects (Appendix 7, DDP_041..046):
 """
 from __future__ import annotations
 
-from ..i18n import _
-
+from ..i18n import _, N_, table
 from dataclasses import dataclass, field
 from datetime import timedelta
 
@@ -33,21 +32,21 @@ FILES = {
     0xC109: "Link_Certificate",
 }
 
-FILE_TITLES = {
+FILE_TITLES = table({
     "ICC": "Chipkarten-Kennung", "IC": "Chip-Kennung",
-    "Application_Identification": _("Anwendungskennung"), "Events_Data": _("Ereignisse"),
-    "Faults_Data": _("Störungen"), "Driver_Activity_Data": _("Fahrertätigkeiten"),
-    "Vehicles_Used": _("Benutzte Fahrzeuge"), "Places": _("Orte (Beginn/Ende Arbeitstag)"),
-    "Current_Usage": _("Aktuelle Benutzung"), "Control_Activity_Data": _("Kontrollen"),
-    "Card_Download": _("Letzter Karten-Download"), "Identification": _("Karten- und Inhaberdaten"),
-    "Driving_Licence_Info": _("Führerschein"), "Specific_Conditions": _("Besondere Bedingungen"),
-    "VehicleUnits_Used": _("Benutzte Fahrzeugeinheiten"), "GNSS_Places": _("GNSS-Positionen (3 h Lenkzeit)"),
-    "Application_Identification_V2": _("Anwendungskennung V2"),
-    "Places_Authentication": _("Authentisierung Orte"),
-    "GNSS_Places_Authentication": _("Authentisierung GNSS-Positionen"),
-    "Border_Crossings": _("Grenzübertritte"), "Load_Unload_Operations": _("Be-/Entladevorgänge"),
-    "Load_Type_Entries": _("Ladungsart-Einträge"), "VU_Configuration": "FE-Konfiguration",
-}
+    "Application_Identification": N_("Anwendungskennung"), "Events_Data": N_("Ereignisse"),
+    "Faults_Data": N_("Störungen"), "Driver_Activity_Data": N_("Fahrertätigkeiten"),
+    "Vehicles_Used": N_("Benutzte Fahrzeuge"), "Places": N_("Orte (Beginn/Ende Arbeitstag)"),
+    "Current_Usage": N_("Aktuelle Benutzung"), "Control_Activity_Data": N_("Kontrollen"),
+    "Card_Download": N_("Letzter Karten-Download"), "Identification": N_("Karten- und Inhaberdaten"),
+    "Driving_Licence_Info": N_("Führerschein"), "Specific_Conditions": N_("Besondere Bedingungen"),
+    "VehicleUnits_Used": N_("Benutzte Fahrzeugeinheiten"), "GNSS_Places": N_("GNSS-Positionen (3 h Lenkzeit)"),
+    "Application_Identification_V2": N_("Anwendungskennung V2"),
+    "Places_Authentication": N_("Authentisierung Orte"),
+    "GNSS_Places_Authentication": N_("Authentisierung GNSS-Positionen"),
+    "Border_Crossings": N_("Grenzübertritte"), "Load_Unload_Operations": N_("Be-/Entladevorgänge"),
+    "Load_Type_Entries": N_("Ladungsart-Einträge"), "VU_Configuration": "FE-Konfiguration",
+})
 
 
 @dataclass

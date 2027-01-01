@@ -70,12 +70,19 @@ def tour_plan(rng: random.Random, kind: str | None) -> list[tuple[str, float]]:
         drive = sum(h for x, h in a if x == "L")
         a[-1] = ("L", a[-1][1] + (10.6 if kind == "long_day" else 9.8) - drive)
     a += [("A", rng.uniform(0.25, 0.5))]
+    if kind == "load_pause":
+        # typical operating error: the driver switches to "break" while the truck is loaded/unloaded
+        a[0] = ("A", 0.25)
+        a.insert(1, ("r", 0.5))
+        a.insert(2, ("A", 0.25))
+        a[-1] = ("A", 0.25)
+        a += [("u", 0.6), ("A", 0.3)]
     return a
 
 
 def build_intervals():
     rng = random.Random(4711)
-    m = {"R": 0, "B": 1, "A": 2, "L": 3}
+    m = {"R": 0, "B": 1, "A": 2, "L": 3, "r": 0, "u": 0}
     first_monday = DOWNLOAD - timedelta(days=DOWNLOAD.weekday() + 7 * (len(WEEKS) - 1))
     first_monday = first_monday.replace(hour=0, minute=0, second=0, microsecond=0)
     t = first_monday - timedelta(days=2)       # weekend rest before the first week
@@ -84,7 +91,7 @@ def build_intervals():
     for w, week in enumerate(WEEKS):
         monday = first_monday + timedelta(weeks=w)
         for d, (src, dst) in enumerate(week):
-            kind = SPECIAL.get((w, d))
+            kind = SPECIAL.get((w, d)) or ("load_pause" if (w * 5 + d) % 7 == 3 else None)
             if w == len(WEEKS) - 1 and d == len(week) - 1:
                 kind = "last"
             day = monday + timedelta(days=d)
@@ -97,9 +104,11 @@ def build_intervals():
                 start = t + timedelta(hours=11, minutes=15)
             out.append((t, start, 0))
             t = start
-            shift = {"start": start, "src": src, "dst": dst, "parts": []}
+            shift = {"start": start, "src": src, "dst": dst, "parts": [], "loads": []}
             for act, h in tour_plan(rng, kind):
                 e = t + timedelta(minutes=round(h * 60))
+                if act in "ru":
+                    shift["loads"].append((t + timedelta(minutes=5), 1 if act == "r" else 2))
                 out.append((t, e, m[act]))
                 shift["parts"].append((t, e, m[act]))
                 t = e
@@ -183,7 +192,7 @@ def demo_card() -> bytes:
 
     trucks = [("MU-ST 4711", "WDB9634031L123456"), ("MU-ST 815", "WMA06XZZ7KM654321")]
     odo = {trucks[0][0]: 412_380, trucks[1][0]: 268_904}
-    km_by_day, vehicles, places, gps, borders = {}, [], [], [], []
+    km_by_day, vehicles, places, gps, borders, loads = {}, [], [], [], [], []
     controls = []
     for n, s in enumerate(shifts):
         reg, vin = trucks[(n // 5) % 2 if n < 30 else 1]
@@ -199,6 +208,8 @@ def demo_card() -> bytes:
         pts = route(s["src"], s["dst"])
         nat0 = NL if s["src"] in ("Rotterdam", "Venlo") else D
         nat1 = NL if s["dst"] in ("Rotterdam", "Venlo") else D
+        for t, op in s["loads"]:
+            loads.append((t, op, pts[0] if op == 1 else pts[-1], o0 if op == 1 else odo[reg]))
         places.append((s["start"], 0, nat0, o0, pts[0]))
         places.append((s["end"], 1, nat1, odo[reg], pts[-1]))
         driven = 0.0
@@ -286,6 +297,9 @@ def demo_card() -> bytes:
             bc = b"".join(bytes([a, b]) + tr(t) + bytes([2]) + coord(BORDER[0]) + coord(BORDER[1]) + b"\x01" +
                           o.to_bytes(3, "big") for t, a, b, o in borders)
             tlv(0x0528, 2, (len(borders) - 1).to_bytes(2, "big") + bc.ljust(1120 * 17, b"\x00"))
+            lu = b"".join(tr(t) + bytes([op]) + tr(t) + bytes([2]) + coord(lat) + coord(lon) + b"\x01" +
+                          o.to_bytes(3, "big") for t, op, (lat, lon), o in loads[-1624:])
+            tlv(0x0529, 2, (min(len(loads), 1624) - 1).to_bytes(2, "big") + lu.ljust(1624 * 20, b"\x00"))
     return bytes(out)
 
 

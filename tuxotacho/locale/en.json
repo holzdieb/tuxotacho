@@ -948,12 +948,10 @@
  "In wenigen Schritten richtest du den Kartenleser und die Auswertung ein. Alles lässt sich später ändern, jeder Schritt kann übersprungen werden.": "In a few steps you set up the card reader and the analysis. Everything can be changed later, every step can be skipped.",
  "○ Kartenleser gefunden, keine Karte gesteckt.": "○ Card reader found, no card inserted.",
  "Gilt für jede Fahrerkarte, für die noch kein eigener Lohn eingetragen ist.": "Applies to every driver card that has no pay of its own yet.",
- "Eine andere Sprache gilt nach einem Neustart.": "A different language takes effect after a restart.",
  "Kein Kartenleser gefunden. Du kannst trotzdem weitermachen und den Leser später anschließen.": "No card reader found. You can still continue and connect the reader later.",
  "Abgleich mit {0} eingerichtet.": "Sync with {0} set up.",
  "Karte erkannt – der Kartenleser funktioniert.": "Card detected – the card reader works.",
  "Einrichtungsassistent …": "Setup assistant …",
- "Die neue Sprache gilt nach einem Neustart von TuxoTacho.": "The new language takes effect after restarting TuxoTacho.",
  "Zwei reduzierte Wochenruhezeiten: Ausnahme nicht prüfbar": "Two reduced weekly rests: derogation cannot be checked",
  "Die Ausnahme für den grenzüberschreitenden Güterverkehr gilt erst seit dem 20.08.2020.": "The derogation for international goods transport applies only since 20.08.2020.",
  "(Ausnahme für den grenzüberschreitenden Güterverkehr in Extras › Regelwerke wählen.)": "(Derogation for international goods transport under Tools › Choose rules.)",
@@ -1045,5 +1043,6 @@
  "Die Fahrerkarte {0} ist seit {1} abgelaufen. Von {2} ist bereits die neuere Karte {3} (gültig bis {4}) im Archiv.\n\nAchte darauf, die alte Karte nicht mehr zu verwenden. Die Daten der alten Karte bleiben im Archiv und können weiter ausgewertet werden.": "Driver card {0} expired on {1}. The newer card {3} of {2} (valid until {4}) is already in the archive.\n\nMake sure you no longer use the old card. Its data stays in the archive and can still be analysed.",
  "Beim Start nach einer neuen Version suchen (GitHub)": "Look for a new version at start (GitHub)",
  "<h3>TuxoTacho {0}</h3><p>Was neu ist, steht in den Versionshinweisen:</p><p><a href='{1}'>Release {0} auf GitHub</a></p>": "<h3>TuxoTacho {0}</h3><p>What is new is in the release notes:</p><p><a href='{1}'>Release {0} on GitHub</a></p>",
- "Update-Server nicht erreichbar: {0}": "Update server not reachable: {0}"
+ "Update-Server nicht erreichbar: {0}": "Update server not reachable: {0}",
+ "Eine andere Sprache gilt, sobald der Assistent abgeschlossen ist.": "A different language takes effect when the assistant is finished."
 }

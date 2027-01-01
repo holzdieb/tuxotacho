@@ -4,8 +4,7 @@
 from __future__ import annotations
 
 from .. import i18n
-from ..i18n import _
-
+from ..i18n import _, N_
 import os
 import sys
 import traceback
@@ -158,7 +157,7 @@ def summary_tab(an: Analysis, tz) -> QWidget:
     v = QVBoxLayout(w)
     v.setContentsMargins(0, 0, 0, 0)
     v.addWidget(t, 1)
-    n = QLabel(NOTE)
+    n = QLabel(_(NOTE))
     n.setWordWrap(True)
     n.setStyleSheet("color: palette(placeholder-text); padding: 4px;")
     v.addWidget(n)
@@ -1746,8 +1745,11 @@ class SettingsDialog(QDialog):
 
 # ---------------------------------------------------------------------------
 class MainWindow(QMainWindow):
-    def __init__(self):
+    current: "MainWindow | None" = None     # the window in use (it is rebuilt when the language changes)
+
+    def __init__(self, rebuilt: bool = False):
         super().__init__()
+        MainWindow.current = self
         self.cfg = archive.load_config()
         self.first_start = not self.cfg and not archive.config_path().exists()
         if not self.cfg.get("auto_read_096"):
@@ -1829,7 +1831,7 @@ class MainWindow(QMainWindow):
         self.docs.currentChanged.connect(lambda *_a: self.update_side_info())
         self.welcome = QTextBrowser()
         self.welcome.setOpenExternalLinks(True)
-        text = WELCOME
+        text = _(WELCOME)
         if sys.platform == "win32":   # the pcscd hint is for Linux only
             import re
             text = re.sub(r"<p style='color:gray'>.*?</p>", "", text, flags=re.S)
@@ -1860,6 +1862,9 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(_('Archiv: {0}').format(archive.base_dir()))
         self.refresh_archive()
         self.update_side_info()
+        if rebuilt:                          # language switch: no start-up checks again
+            self.show_rules_status()
+            return
         QTimer.singleShot(1500, self.check_archive_expiry)
         QTimer.singleShot(3000, lambda: self.check_updates(quiet=True))
         QTimer.singleShot(2000, self.cloud_auto_sync)
@@ -2236,9 +2241,9 @@ class MainWindow(QMainWindow):
                 archive.store(raw, parsed, parsed.download_time)
                 self.refresh_archive()
                 self.cloud_auto_sync()
-        self.open_parsed(parsed, Path(path).name)
+        self.open_parsed(parsed, Path(path).name, str(path))
 
-    def open_parsed(self, parsed, label=""):
+    def open_parsed(self, parsed, label="", path=""):
         try:
             if isinstance(parsed, CardFile):
                 d = parsed.to_driver()
@@ -2259,6 +2264,7 @@ class MainWindow(QMainWindow):
             log.exception("Fehler bei der Auswertung von %s", label)
             QMessageBox.critical(self, "Fehler bei der Auswertung", traceback.format_exc())
             return
+        view.source_path = path
         idx = self.docs.addTab(view, title)
         self.docs.setTabToolTip(idx, label)
         self.docs.setCurrentIndex(idx)
@@ -2325,7 +2331,7 @@ class MainWindow(QMainWindow):
                 self.tray.showMessage(_("Fahrerkarte ausgelesen"), msg[0], QSystemTrayIcon.Information, 6000)
         else:
             QMessageBox.information(self, _("Fahrerkarte ausgelesen"), "\n\n".join(msg))
-        self.open_parsed(parsed, str(path))
+        self.open_parsed(parsed, str(path), str(path))
 
     # reports
     def current_view(self):
@@ -2419,10 +2425,10 @@ class MainWindow(QMainWindow):
         if dlg.exec() == QDialog.Accepted:
             old_lang = self.cfg.get("language", "auto")
             self.cfg = dlg.values()
-            if self.cfg.get("language", "auto") != old_lang:
-                QMessageBox.information(self, "TuxoTacho", "Die Sprache wird beim nächsten Start übernommen.\n"
-                                        "The language will change after a restart.")
             archive.save_config(self.cfg)
+            if self.cfg.get("language", "auto") != old_lang:
+                self.switch_language()
+                return
             import os
             os.environ["TUXOTACHO_ARCHIVE"] = self.cfg.get("archive", "")
             self.refresh_archive()
@@ -2431,6 +2437,47 @@ class MainWindow(QMainWindow):
                 if isinstance(w, (DriverView, VuView)):
                     w.refresh()
             self.update_side_info()
+
+    def switch_language(self):
+        """Show the window in the newly chosen language: the texts are set when the widgets are
+        built, so the window is built again and the open files are opened again."""
+        if getattr(self, "_reading", False):
+            QTimer.singleShot(1000, self.switch_language)
+            return
+        set_qt_language(i18n.set_language(self.cfg.get("language", "auto")))
+        tabs = []
+        for i in range(self.docs.count()):
+            v = self.docs.widget(i)
+            if isinstance(v, (DriverView, VuView)):
+                tabs.append((getattr(v, "source_path", None), v))
+        current = self.docs.widget(self.docs.currentIndex())
+        current = next((i for i, (_p, v) in enumerate(tabs) if v is current), None)
+        new = MainWindow(rebuilt=True)
+        new._reader_state = self._reader_state       # no automatic read of a card that is already in
+        new._instance_server = getattr(self, "_instance_server", None)
+        new.setGeometry(self.geometry())
+        if self.isMaximized():
+            new.showMaximized()
+        else:
+            new.show()
+        for path, v in tabs:
+            if path and Path(path).is_file():
+                new.open_path(path)
+            elif isinstance(v, DriverView) and v.card is not None:
+                new.open_parsed(v.card, "")
+            elif isinstance(v, DriverView):
+                new.open_driver(v.driver)
+            elif isinstance(v, VuView):
+                new.open_parsed(v.vu, "")
+        views = [new.docs.widget(i) for i in range(new.docs.count())
+                 if isinstance(new.docs.widget(i), (DriverView, VuView))]
+        if current is not None and current < len(views):
+            new.docs.setCurrentWidget(views[current])
+        self.reader_timer.stop()
+        if self.tray is not None:
+            self.tray.hide()
+        self.close()
+        self.deleteLater()
 
     def run_wizard(self):
         from .wizard import SetupWizard
@@ -2441,10 +2488,10 @@ class MainWindow(QMainWindow):
                 restart = wiz.apply(self.cfg)
                 archive.save_config(self.cfg)
                 self.apply_settings()
-                if restart:
-                    QMessageBox.information(self, _("Sprache"), _("Die neue Sprache gilt nach einem Neustart von TuxoTacho."))
                 if (self.cfg.get("cloud") or {}).get("enabled"):
                     self.cloud_sync(quiet=True)
+                if restart:
+                    QTimer.singleShot(0, self.switch_language)
         finally:
             # take over the current reader state without reading a card that was inserted for the test
             busy, self._reading = getattr(self, "_reading", False), True
@@ -2637,7 +2684,7 @@ def write_pdf(html: str, path: str):
     doc.print_(printer)
 
 
-WELCOME = _("""
+WELCOME = N_("""
 <h2 style='color:#0b7a75'>Willkommen bei TuxoTacho</h2>
 <p>Fahrerkarten und Massenspeicher von Fahrtenschreibern auslesen, archivieren und auswerten.</p>
 <ul>
@@ -2654,6 +2701,22 @@ Einstufung nach Anhang III RL 2006/22/EG, sowie Arbeitszeitgesetz (§§ 3, 4, 21
 
 
 QT_LOCALES = {"de": "de_DE", "en": "en_GB", "nl": "nl_NL", "fr": "fr_FR", "pl": "pl_PL"}
+_qt_translator = None
+
+
+def set_qt_language(lang: str):
+    """Qt's own texts (Yes/No, file dialogs) and month names in the user's language."""
+    global _qt_translator
+    from PySide6.QtCore import QLibraryInfo, QTranslator
+    QLocale.setDefault(QLocale(QT_LOCALES.get(lang, "en_GB")))
+    app = QApplication.instance()
+    if _qt_translator is not None:
+        app.removeTranslator(_qt_translator)
+        _qt_translator = None
+    tr = QTranslator(app)
+    if lang != "en" and tr.load(f"qtbase_{lang}", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+        app.installTranslator(tr)
+        _qt_translator = tr
 
 
 def apply_theme(app: QApplication):
@@ -2694,12 +2757,7 @@ def run(argv=None) -> int:
     app.setDesktopFileName("tuxotacho")
     app.setWindowIcon(QIcon(str(Path(__file__).resolve().parent.parent / "resources" / "tuxotacho.svg")))
     apply_theme(app)
-    # Qt's own texts (Yes/No, file dialogs) and month names in the user's language
-    QLocale.setDefault(QLocale(QT_LOCALES.get(i18n.LANG, "en_GB")))
-    from PySide6.QtCore import QLibraryInfo, QTranslator
-    qt_tr = QTranslator(app)
-    if i18n.LANG != "en" and qt_tr.load(f"qtbase_{i18n.LANG}", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
-        app.installTranslator(qt_tr)
+    set_qt_language(i18n.LANG)
     files = [str(Path(a).resolve()) for a in (argv or sys.argv)[1:] if Path(a).is_file()]
     # single instance: hand files to a running TuxoTacho and quit
     from PySide6.QtNetwork import QLocalServer, QLocalSocket
@@ -2725,7 +2783,7 @@ def run(argv=None) -> int:
         import threading
         if issubclass(etype, KeyboardInterrupt) or threading.current_thread() is not threading.main_thread():
             return
-        QMessageBox.critical(w, "Unerwarteter Fehler",
+        QMessageBox.critical(MainWindow.current, "Unerwarteter Fehler",
                              f"{etype.__name__}: {value}\n\nDetails stehen im Fehlerprotokoll:\n{log_file()}")
     sys.excepthook = gui_hook
     if migrated:
@@ -2738,10 +2796,11 @@ def run(argv=None) -> int:
 
         def read():
             data = bytes(c.readAll()).decode(errors="ignore")
-            w.raise_window()
+            win = MainWindow.current
+            win.raise_window()
             for f in data.split("\n"):
                 if f and f != "\x00" and Path(f).is_file():
-                    w.open_path(f)
+                    win.open_path(f)
         c.readyRead.connect(read)
     server.newConnection.connect(incoming)
     w._instance_server = server

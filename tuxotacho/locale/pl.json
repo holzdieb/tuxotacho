@@ -948,12 +948,10 @@
  "In wenigen Schritten richtest du den Kartenleser und die Auswertung ein. Alles lässt sich später ändern, jeder Schritt kann übersprungen werden.": "W kilku krokach skonfigurujesz czytnik kart i analizę. Wszystko można później zmienić, każdy krok można pominąć.",
  "○ Kartenleser gefunden, keine Karte gesteckt.": "○ Znaleziono czytnik kart, brak karty.",
  "Gilt für jede Fahrerkarte, für die noch kein eigener Lohn eingetragen ist.": "Dotyczy każdej karty kierowcy, która nie ma jeszcze własnego wynagrodzenia.",
- "Eine andere Sprache gilt nach einem Neustart.": "Inny język zacznie obowiązywać po ponownym uruchomieniu.",
  "Kein Kartenleser gefunden. Du kannst trotzdem weitermachen und den Leser später anschließen.": "Nie znaleziono czytnika kart. Możesz kontynuować i podłączyć czytnik później.",
  "Abgleich mit {0} eingerichtet.": "Skonfigurowano synchronizację z {0}.",
  "Karte erkannt – der Kartenleser funktioniert.": "Rozpoznano kartę – czytnik kart działa.",
  "Einrichtungsassistent …": "Kreator konfiguracji …",
- "Die neue Sprache gilt nach einem Neustart von TuxoTacho.": "Nowy język zacznie obowiązywać po ponownym uruchomieniu TuxoTacho.",
  "Zwei reduzierte Wochenruhezeiten: Ausnahme nicht prüfbar": "Dwa skrócone tygodniowe okresy odpoczynku: nie można sprawdzić odstępstwa",
  "Die Ausnahme für den grenzüberschreitenden Güterverkehr gilt erst seit dem 20.08.2020.": "Odstępstwo dla międzynarodowego transportu rzeczy obowiązuje dopiero od 20.08.2020.",
  "(Ausnahme für den grenzüberschreitenden Güterverkehr in Extras › Regelwerke wählen.)": "(Odstępstwo dla międzynarodowego transportu rzeczy w Narzędzia › Wybierz przepisy.)",
@@ -1045,5 +1043,6 @@
  "Die Fahrerkarte {0} ist seit {1} abgelaufen. Von {2} ist bereits die neuere Karte {3} (gültig bis {4}) im Archiv.\n\nAchte darauf, die alte Karte nicht mehr zu verwenden. Die Daten der alten Karte bleiben im Archiv und können weiter ausgewertet werden.": "Karta kierowcy {0} straciła ważność {1}. Nowsza karta {3} kierowcy {2} (ważna do {4}) jest już w archiwum.\n\nUważaj, aby nie używać już starej karty. Jej dane pozostają w archiwum i nadal można je analizować.",
  "Beim Start nach einer neuen Version suchen (GitHub)": "Przy starcie szukaj nowej wersji (GitHub)",
  "<h3>TuxoTacho {0}</h3><p>Was neu ist, steht in den Versionshinweisen:</p><p><a href='{1}'>Release {0} auf GitHub</a></p>": "<h3>TuxoTacho {0}</h3><p>Nowości opisano w informacjach o wydaniu:</p><p><a href='{1}'>Wydanie {0} w serwisie GitHub</a></p>",
- "Update-Server nicht erreichbar: {0}": "Serwer aktualizacji niedostępny: {0}"
+ "Update-Server nicht erreichbar: {0}": "Serwer aktualizacji niedostępny: {0}",
+ "Eine andere Sprache gilt, sobald der Assistent abgeschlossen ist.": "Inny język zacznie obowiązywać po zakończeniu kreatora."
 }

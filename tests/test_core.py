@@ -667,3 +667,16 @@ def test_update_asks_github_first_and_codeberg_only_as_fallback(monkeypatch):
     assert "api.github.com" in asked[0] and "codeberg.org" in asked[1] and rel.version == "9.9.9"
     monkeypatch.setattr(updater, "_get", lambda url: json.dumps([{"tag_name": "v9.9.8", "html_url": "gh", "assets": []}]).encode())
     assert updater.latest_release().source_url.startswith("https://github.com/holzdieb/tuxotacho/archive/refs/tags/")
+
+
+def test_language_switch_at_runtime_retranslates_tables():
+    from tuxotacho import i18n, codes
+    from tuxotacho.model import ACTIVITY_LABELS, DRIVE
+    old = i18n.LANG
+    try:
+        i18n.set_language("fr")
+        assert ACTIVITY_LABELS[DRIVE] == "Conduite" and i18n._("Fahrzeug") == "Véhicule"
+        i18n.set_language("de")
+        assert ACTIVITY_LABELS[DRIVE] == "Lenken" and codes.EVENT_TYPES[2] == "Kartenkonflikt"
+    finally:
+        i18n.set_language(old)

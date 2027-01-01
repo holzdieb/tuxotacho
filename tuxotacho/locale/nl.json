@@ -948,12 +948,10 @@
  "In wenigen Schritten richtest du den Kartenleser und die Auswertung ein. Alles lässt sich später ändern, jeder Schritt kann übersprungen werden.": "In een paar stappen stel je de kaartlezer en de analyse in. Alles kan later worden gewijzigd, elke stap kan worden overgeslagen.",
  "○ Kartenleser gefunden, keine Karte gesteckt.": "○ Kaartlezer gevonden, geen kaart geplaatst.",
  "Gilt für jede Fahrerkarte, für die noch kein eigener Lohn eingetragen ist.": "Geldt voor elke bestuurderskaart die nog geen eigen loon heeft.",
- "Eine andere Sprache gilt nach einem Neustart.": "Een andere taal wordt actief na een herstart.",
  "Kein Kartenleser gefunden. Du kannst trotzdem weitermachen und den Leser später anschließen.": "Geen kaartlezer gevonden. Je kunt toch doorgaan en de lezer later aansluiten.",
  "Abgleich mit {0} eingerichtet.": "Synchronisatie met {0} ingesteld.",
  "Karte erkannt – der Kartenleser funktioniert.": "Kaart herkend – de kaartlezer werkt.",
  "Einrichtungsassistent …": "Installatiehulp …",
- "Die neue Sprache gilt nach einem Neustart von TuxoTacho.": "De nieuwe taal wordt actief nadat TuxoTacho opnieuw is gestart.",
  "Zwei reduzierte Wochenruhezeiten: Ausnahme nicht prüfbar": "Twee verkorte wekelijkse rusttijden: uitzondering niet controleerbaar",
  "Die Ausnahme für den grenzüberschreitenden Güterverkehr gilt erst seit dem 20.08.2020.": "De uitzondering voor internationaal goederenvervoer geldt pas sinds 20-08-2020.",
  "(Ausnahme für den grenzüberschreitenden Güterverkehr in Extras › Regelwerke wählen.)": "(Uitzondering voor internationaal goederenvervoer onder Extra › Regelgeving kiezen.)",
@@ -1045,5 +1043,6 @@
  "Die Fahrerkarte {0} ist seit {1} abgelaufen. Von {2} ist bereits die neuere Karte {3} (gültig bis {4}) im Archiv.\n\nAchte darauf, die alte Karte nicht mehr zu verwenden. Die Daten der alten Karte bleiben im Archiv und können weiter ausgewertet werden.": "Bestuurderskaart {0} is verlopen op {1}. De nieuwere kaart {3} van {2} (geldig tot {4}) staat al in het archief.\n\nZorg ervoor dat je de oude kaart niet meer gebruikt. De gegevens ervan blijven in het archief en kunnen nog steeds worden geanalyseerd.",
  "Beim Start nach einer neuen Version suchen (GitHub)": "Bij het starten naar een nieuwe versie zoeken (GitHub)",
  "<h3>TuxoTacho {0}</h3><p>Was neu ist, steht in den Versionshinweisen:</p><p><a href='{1}'>Release {0} auf GitHub</a></p>": "<h3>TuxoTacho {0}</h3><p>Wat er nieuw is, staat in de release-opmerkingen:</p><p><a href='{1}'>Release {0} op GitHub</a></p>",
- "Update-Server nicht erreichbar: {0}": "Updateserver niet bereikbaar: {0}"
+ "Update-Server nicht erreichbar: {0}": "Updateserver niet bereikbaar: {0}",
+ "Eine andere Sprache gilt, sobald der Assistent abgeschlossen ist.": "Een andere taal wordt actief zodra de assistent is afgerond."
 }

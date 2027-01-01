@@ -3,8 +3,7 @@
 """Simple OpenStreetMap map widget (no WebEngine needed) for GNSS positions."""
 from __future__ import annotations
 
-from ..i18n import _
-
+from ..i18n import _, N_, table
 import math
 import os
 from dataclasses import dataclass
@@ -22,13 +21,13 @@ from .. import __version__
 TILE = 256
 TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 
-KINDS = {
-    "gnss": ("#0b7a75", _("GNSS-Position (alle 3 h Lenkzeit)")),
-    "begin": ("#2e86ab", _("Beginn Arbeitstag")),
-    "end": ("#8e44ad", _("Ende Arbeitstag")),
-    "border": ("#e67e22", _("Grenzübertritt")),
+KINDS = table({
+    "gnss": ("#0b7a75", N_("GNSS-Position (alle 3 h Lenkzeit)")),
+    "begin": ("#2e86ab", N_("Beginn Arbeitstag")),
+    "end": ("#8e44ad", N_("Ende Arbeitstag")),
+    "border": ("#e67e22", N_("Grenzübertritt")),
     "load": ("#c0392b", "Be-/Entladen"),
-}
+})
 
 
 @dataclass

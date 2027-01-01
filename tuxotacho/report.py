@@ -3,8 +3,7 @@
 """HTML report (also used for PDF export through Qt)."""
 from __future__ import annotations
 
-from .i18n import _
-
+from .i18n import _, N_, table
 from datetime import datetime, timedelta, timezone
 from html import escape
 from zoneinfo import ZoneInfo
@@ -16,8 +15,8 @@ from .model import fmt_minutes, REST, AVAILABLE, WORK, DRIVE, UNKNOWN, ACTIVITY_
 COLORS = {DRIVE: "#e4572e", WORK: "#2e86ab", AVAILABLE: "#f2c14e", REST: "#8fbc8f", UNKNOWN: "#d9d9d9"}
 CAT_COLORS = {"MSI": "#7b0000", "VSI": "#c0392b", "SI": "#e67e22", "MI": "#d4ac0d",
               "ArbZG": "#5d6d7e", "INFO": "#7f8c8d"}
-CAT_LABELS = {"MSI": _("schwerster Verstoß"), "VSI": _("sehr schwer"), "SI": _("schwer"), "MI": _("geringfügig"),
-              "ArbZG": _("Arbeitszeitgesetz"), "INFO": _("Hinweis")}
+CAT_LABELS = table({"MSI": N_("schwerster Verstoß"), "VSI": N_("sehr schwer"), "SI": N_("schwer"), "MI": N_("geringfügig"),
+              "ArbZG": N_("Arbeitszeitgesetz"), "INFO": N_("Hinweis")})
 
 
 def tzinfo(name: str | None):
@@ -125,7 +124,7 @@ def html_report(an: Analysis, tz_name: str = "Europe/Berlin", title_extra: str =
         st = "" if kind == "month" else " style='font-weight:bold;background:#e8f0f3'"
         h.append(f"<tr{st}>" + "".join(f"<td{'' if i == 0 else ' class=num'}>{escape(str(x))}</td>"
                                        for i, x in enumerate(row)) + "</tr>")
-    h.append(_("</table><p class='small'>{0}</p>").format(escape(NOTE)))
+    h.append(_("</table><p class='small'>{0}</p>").format(escape(_(NOTE))))
 
     h.append(_("<h2>Arbeitstage (Schichten)</h2><table width='100%' cellspacing='0'><tr><th>Beginn</th><th>Ende</th><th class='num'>Lenken</th>"
              "<th class='num'>Arbeit</th><th class='num'>Bereitsch.</th><th class='num'>Pausen</th>"

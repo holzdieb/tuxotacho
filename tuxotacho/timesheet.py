@@ -17,11 +17,11 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape
 
-from .i18n import _
+from .i18n import _, N_, table
 from .model import REST, AVAILABLE, DriverData
 
-MONTH_NAMES = [_("Januar"), _("Februar"), _("März"), _("April"), _("Mai"), _("Juni"), _("Juli"),
-               _("August"), _("September"), _("Oktober"), _("November"), _("Dezember")]
+MONTH_NAMES = table([N_("Januar"), N_("Februar"), N_("März"), N_("April"), N_("Mai"), N_("Juni"), N_("Juli"),
+               N_("August"), N_("September"), N_("Oktober"), N_("November"), N_("Dezember")])
 
 # card withdrawn for less than this inside a shift = break, not the end of the shift
 SHIFT_GAP = timedelta(hours=7)

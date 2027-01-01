@@ -44,15 +44,64 @@ def _resolve(lang: str) -> str:
     return lang if lang in LANGUAGES else "de"
 
 
-LANG = _resolve(_configured())
-_catalog: dict[str, str] = {}
-if LANG != "de":
+def _load(lang: str) -> dict[str, str]:
+    if lang == "de":
+        return {}
     try:
-        _catalog = json.loads((Path(__file__).parent / "locale" / f"{LANG}.json").read_text(encoding="utf-8"))
+        return json.loads((Path(__file__).parent / "locale" / f"{lang}.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        _catalog = {}
+        return {}
+
+
+LANG = _resolve(_configured())
+_catalog: dict[str, str] = _load(LANG)
+_tables: list = []      # (table, German original) of every table()
 
 
 def _(text: str) -> str:
     """Translate a German source text (unknown texts are returned unchanged)."""
     return _catalog.get(text, text) if _catalog else text
+
+
+def N_(text: str) -> str:
+    """Mark a German text for translation without translating it (for table())."""
+    return text
+
+
+def _translate(obj):
+    if isinstance(obj, str):
+        return _(obj)
+    if isinstance(obj, tuple):
+        return tuple(_translate(x) for x in obj)
+    if isinstance(obj, list):
+        return [_translate(x) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _translate(v) for k, v in obj.items()}
+    return obj
+
+
+def _fill(table, values):
+    if isinstance(table, dict):
+        table.clear()
+        table.update(values)
+    else:
+        table[:] = values
+
+
+def table(obj):
+    """A module-level dict or list of N_() texts. It is translated now and again whenever the
+    language is switched, in place, so imported references stay valid."""
+    import copy
+    _tables.append((obj, copy.deepcopy(obj)))
+    _fill(obj, _translate(obj))
+    return obj
+
+
+def set_language(lang: str) -> str:
+    """Switch the language while the program runs. Returns the language code in use."""
+    global LANG, _catalog
+    LANG = _resolve(lang)
+    _catalog = _load(LANG)
+    for tab, original in _tables:
+        _fill(tab, _translate(original))
+    return LANG

@@ -10,8 +10,7 @@ The result is stored in the standard TLV format (DDP_040..046), i.e. the usual .
 """
 from __future__ import annotations
 
-from ..i18n import _
-
+from ..i18n import _, N_, table
 import sys
 import time
 from dataclasses import dataclass, field
@@ -411,18 +410,18 @@ def wait_for_card(reader_name: str | None, timeout: float = 30.0) -> bool:
 
 # ---------------------------------------------------------------------------
 # Reader status and quick card check (menu "Kartenleser")
-PCSC_HINTS = {
-    0x8010000B: _("Der Kartenleser wird gerade von einem anderen Programm benutzt (z. B. GloboFleet in der "
+PCSC_HINTS = table({
+    0x8010000B: N_("Der Kartenleser wird gerade von einem anderen Programm benutzt (z. B. GloboFleet in der "
                 "Windows-VM oder ein zweites TuxoTacho-Fenster). Bitte dort schließen und erneut versuchen."),
-    0x8010000C: _("Keine Karte im Leser. Bitte die Fahrerkarte einstecken."),
-    0x80100069: _("Die Karte wurde während des Lesens gezogen. Bitte neu stecken und erneut auslesen."),
-    0x80100066: _("Die Karte antwortet nicht. Bitte Karte ziehen, Chip prüfen und neu stecken."),
-    0x80100067: _("Die Karte ist ohne Strom. Bitte Karte ziehen und neu stecken."),
-    0x80100017: _("Der Kartenleser ist nicht bereit. Meist ist keine Karte gesteckt, die Karte sitzt nicht richtig "
+    0x8010000C: N_("Keine Karte im Leser. Bitte die Fahrerkarte einstecken."),
+    0x80100069: N_("Die Karte wurde während des Lesens gezogen. Bitte neu stecken und erneut auslesen."),
+    0x80100066: N_("Die Karte antwortet nicht. Bitte Karte ziehen, Chip prüfen und neu stecken."),
+    0x80100067: N_("Die Karte ist ohne Strom. Bitte Karte ziehen und neu stecken."),
+    0x80100017: N_("Der Kartenleser ist nicht bereit. Meist ist keine Karte gesteckt, die Karte sitzt nicht richtig "
                 "oder der Leser ist gerade an die Windows-VM durchgereicht. Bitte Karte ziehen und neu stecken. "
                 "Hilft das nicht: Leser kurz abziehen und wieder anstecken oder "
                 "„sudo systemctl restart pcscd“ ausführen."),
-}
+})
 
 
 def vm_running() -> bool:

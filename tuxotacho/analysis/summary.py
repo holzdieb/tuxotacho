@@ -3,16 +3,15 @@
 """Monthly and yearly totals of working days, times, distance and violations."""
 from __future__ import annotations
 
-from ..i18n import _
-
+from ..i18n import _, N_, table
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from ..model import REST, AVAILABLE, WORK, DRIVE
 from .engine import Analysis
 
-MONTHS = [_("Januar"), _("Februar"), _("März"), _("April"), _("Mai"), _("Juni"), _("Juli"), _("August"), _("September"),
-          _("Oktober"), _("November"), _("Dezember")]
+MONTHS = table([N_("Januar"), N_("Februar"), N_("März"), N_("April"), N_("Mai"), N_("Juni"), N_("Juli"), N_("August"), N_("September"),
+          N_("Oktober"), N_("November"), N_("Dezember")])
 
 
 @dataclass
@@ -110,9 +109,9 @@ def summarise(an: Analysis, tz) -> tuple[list[PeriodSummary], list[PeriodSummary
     return ([months[k] for k in sorted(months)], [years[k] for k in sorted(years)])
 
 
-HEADERS = [_("Zeitraum"), _("Arbeitstage"), _("Lenktage"), _("Lenken"), _("Arbeit"), _("Bereitschaft"), _("Arbeitszeit"),
-           _("Ø Arbeitszeit/Tag"), _("Ø Schicht"), _("Längste Schicht"), "km", _("Ø km/Arbeitstag"),
-           _("Verstöße (MSI/VSI/SI/MI)"), "ArbZG"]
+HEADERS = table([N_("Zeitraum"), N_("Arbeitstage"), N_("Lenktage"), N_("Lenken"), N_("Arbeit"), N_("Bereitschaft"), N_("Arbeitszeit"),
+           N_("Ø Arbeitszeit/Tag"), N_("Ø Schicht"), N_("Längste Schicht"), "km", N_("Ø km/Arbeitstag"),
+           N_("Verstöße (MSI/VSI/SI/MI)"), "ArbZG"])
 
 
 def total(periods: list[PeriodSummary]) -> PeriodSummary:
@@ -157,6 +156,6 @@ def table_rows(an: Analysis, tz) -> list[tuple[str, list]]:
     return out
 
 
-NOTE = (_("Zeiten werden an Mitternacht (Ortszeit) aufgeteilt, Arbeitstage und Schichtlängen zählen zum Monat des "
+NOTE = (N_("Zeiten werden an Mitternacht (Ortszeit) aufgeteilt, Arbeitstage und Schichtlängen zählen zum Monat des "
         "Schichtbeginns. Arbeitszeit = Lenken + andere Arbeit. km laut Fahrerkarte (Tageskilometer). "
         "* = Monat nur teilweise in den Daten enthalten."))
