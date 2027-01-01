@@ -41,6 +41,7 @@ class WageCheck:
     required: float | None = None   # euro due with the minimum wages of the countries (time abroad)
     unsure: float = 0.0    # extra euro if the undecidable time abroad was posting
     abroad: list | None = None      # readable lines about the time abroad
+    tariffs: list | None = None     # hints about sector wages of the host countries
 
     @property
     def text(self) -> str:
@@ -101,7 +102,7 @@ def check(pay: dict | None, year: int, month: int, paid_minutes: int, partial: b
 
 def _check_abroad(kind: str, amount: float, year: int, month: int, hours: float, partial: bool,
                   posting, pln_per_eur: float | None) -> WageCheck:
-    from .posting import PLN_PER_EUR, country_lines, minimum as country_minimum
+    from .posting import PLN_PER_EUR, country_lines, minimum as country_minimum, tariff_hints
     day = date(year, month, 1)
     rate = pln_per_eur or PLN_PER_EUR
     minimum = country_minimum(posting.home, day, rate)
@@ -114,14 +115,19 @@ def _check_abroad(kind: str, amount: float, year: int, month: int, hours: float,
         return WageCheck("partial", minimum, None, hours, abroad=lines)
     paid_hours = sum(posting.minutes.values()) / 60
     if kind == "hourly":
+        tariffs = tariff_hints(posting, amount, day, rate)
         missing, extra = posting.shortfall(amount, day, rate)
         if missing > 0:
-            return WageCheck("low", minimum, amount, hours, missing, required=required, unsure=extra, abroad=lines)
-        return WageCheck("ok", minimum, amount, hours, required=required, unsure=extra, abroad=lines)
+            return WageCheck("low", minimum, amount, hours, missing, required=required, unsure=extra, abroad=lines,
+                             tariffs=tariffs)
+        return WageCheck("ok", minimum, amount, hours, required=required, unsure=extra, abroad=lines,
+                         tariffs=tariffs)
     paid = amount
     hourly = round(amount / paid_hours, 2) if paid_hours else None
+    tariffs = tariff_hints(posting, hourly or 0.0, day, rate)
     if paid + 0.005 >= required:
         extra = round(min(unsure, required + unsure - paid), 2) if paid < required + unsure else 0.0
-        return WageCheck("ok", minimum, hourly, hours, required=required, unsure=max(0.0, extra), abroad=lines)
+        return WageCheck("ok", minimum, hourly, hours, required=required, unsure=max(0.0, extra), abroad=lines,
+                         tariffs=tariffs)
     return WageCheck("low", minimum, hourly, hours, round(required - paid, 2), required=required,
-                     unsure=unsure, abroad=lines)
+                     unsure=unsure, abroad=lines, tariffs=tariffs)

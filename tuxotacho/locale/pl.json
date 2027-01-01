@@ -1058,5 +1058,8 @@
  "Ausland": "Za granicą",
  "Für den polnischen Mindestlohn bei Entsendungen nach Polen.": "Do polskiej płacy minimalnej przy delegowaniu do Polski.",
  "Hinweis: Auslandszeiten nicht eindeutig in {0} – Monat anklicken für Details": "Uwaga: czas za granicą niejednoznaczny w {0} – kliknij miesiąc, aby zobaczyć szczegóły",
- "Wechselkurs Złoty je Euro": "Kurs złotego za euro"
+ "Wechselkurs Złoty je Euro": "Kurs złotego za euro",
+ "Tariflohn {0}: {1} mindestens {2}/h. Je nach Lohngruppe und Betriebszugehörigkeit könnten für {3} h bis zu {4} fehlen.": "Płaca branżowa {0}: {1} co najmniej {2}/h. W zależności od grupy płacowej i stażu za {3} h może brakować do {4}.",
+ "CAO Beroepsgoederenvervoer, chauffeur schaal C/D ab Stufe 1": "CAO Beroepsgoederenvervoer, kierowca skala C/D od stopnia 1",
+ "Convention collective des transports routiers, groupe 7 (150 M) bei Einstellung": "Convention collective des transports routiers, grupa 7 (150 M) przy zatrudnieniu"
 }

@@ -5,7 +5,7 @@
     CODEBERG_TOKEN=... python3 codeberg_release.py OWNER/REPO TAG COMMIT NOTES_FILE FILE...
     CODEBERG_TOKEN=... GH_TOKEN=... python3 codeberg_release.py --prune OWNER/REPO CURRENT_TAG KEEP
 
-An existing release with the same tag is kept; files with the same name are replaced.
+An existing release with the same tag is kept; its text and files with the same name are replaced.
 
 --prune deletes all releases except the newest KEEP versions (CURRENT_TAG counts as one of them)
 on Codeberg and on GitHub. The git tags stay.
@@ -107,7 +107,8 @@ def main() -> int:
         print(f"Release abfragen fehlgeschlagen ({status}): {rel}")
         return 1
     else:
-        print(f"Release {tag} gibt es schon, Dateien werden ergänzt: {rel['html_url']}")
+        print(f"Release {tag} gibt es schon, Text und Dateien werden ersetzt: {rel['html_url']}")
+        call("PATCH", f"{base}/{rel['id']}", token, json.dumps({"body": notes}).encode())
 
     existing = {a["name"]: a["id"] for a in rel.get("assets") or []}
     for f in files:

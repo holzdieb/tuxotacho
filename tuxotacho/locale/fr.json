@@ -1058,5 +1058,8 @@
  "Ausland": "Étranger",
  "Für den polnischen Mindestlohn bei Entsendungen nach Polen.": "Pour le salaire minimum polonais en cas de détachement en Pologne.",
  "Hinweis: Auslandszeiten nicht eindeutig in {0} – Monat anklicken für Details": "Remarque : temps à l'étranger non déterminé en {0} – cliquez sur le mois pour les détails",
- "Wechselkurs Złoty je Euro": "Taux de change zloty pour un euro"
+ "Wechselkurs Złoty je Euro": "Taux de change zloty pour un euro",
+ "Tariflohn {0}: {1} mindestens {2}/h. Je nach Lohngruppe und Betriebszugehörigkeit könnten für {3} h bis zu {4} fehlen.": "Salaire conventionnel {0} : {1} au moins {2}/h. Selon le groupe et l'ancienneté, jusqu'à {4} pourraient manquer pour {3} h.",
+ "CAO Beroepsgoederenvervoer, chauffeur schaal C/D ab Stufe 1": "CAO Beroepsgoederenvervoer, chauffeur échelle C/D à partir de l'échelon 1",
+ "Convention collective des transports routiers, groupe 7 (150 M) bei Einstellung": "Convention collective des transports routiers, groupe 7 (150 M) à l'embauche"
 }

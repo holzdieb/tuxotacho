@@ -15,7 +15,7 @@ on Smart Tachograph 2 cards, where goods were loaded and unloaded. From that:
 """
 from __future__ import annotations
 
-from ..i18n import _
+from ..i18n import _, N_
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
@@ -33,6 +33,14 @@ MIN_WAGES = {
     # Poland fixes a monthly minimum; the hourly minimum rate is used as the reference per hour
     "PL": ("PLN", [(date(2024, 1, 1), 27.70), (date(2024, 7, 1), 28.10), (date(2025, 1, 1), 30.50),
                    (date(2026, 1, 1), 31.40), (date(2027, 1, 1), 32.30)]),
+}
+# Sector wages from generally binding collective agreements (gross euro per hour). They depend on the
+# wage group and years of service, so TuxoTacho only gives a hint with the lowest driver rate.
+TARIFFS = {
+    "NL": (N_("CAO Beroepsgoederenvervoer, chauffeur schaal C/D ab Stufe 1"),
+           [(date(2026, 1, 1), 15.63), (date(2027, 1, 1), 16.25)]),
+    "F": (N_("Convention collective des transports routiers, groupe 7 (150 M) bei Einstellung"),
+          [(date(2026, 1, 1), 12.43), (date(2027, 1, 1), 12.93)]),
 }
 PLN_PER_EUR = 4.25          # default exchange rate, can be changed in the settings (cfg "pln_eur")
 
@@ -106,6 +114,39 @@ class MonthPosting:
                 if k == UNSURE and host is not None and host > base:
                     extra += h * (host - base)
         return round(sure, 2), round(extra, 2)
+
+
+def tariff(country: str, day: date) -> tuple[str, float] | None:
+    if country not in TARIFFS:
+        return None
+    label, table = TARIFFS[country]
+    rate = None
+    for start, value in table:
+        if start <= day:
+            rate = value
+    return (_(label), rate) if rate is not None else None
+
+
+def tariff_hints(mp: "MonthPosting", hourly: float, day: date, pln_per_eur: float = PLN_PER_EUR) -> list[str]:
+    """Hints where a sector wage of the host country could be above the pay for posted time."""
+    from .wage import eur
+    from ..codes import NATIONS
+    names = dict(NATIONS)
+    out = []
+    for c, kinds in mp.foreign().items():
+        t = tariff(c, day)
+        mins = kinds.get(POSTED, 0) + kinds.get(UNSURE, 0)
+        if t is None or mins < 1:
+            continue
+        label, rate = t
+        legal = minimum(c, day, pln_per_eur) or 0
+        paid = max(hourly, legal)
+        if rate <= paid:
+            continue
+        out.append(_("Tariflohn {0}: {1} mindestens {2}/h. Je nach Lohngruppe und Betriebszugehörigkeit könnten "
+                     "für {3} h bis zu {4} fehlen.").format(names.get(c, c), label, eur(rate), fmt(mins),
+                                                           eur(mins / 60 * (rate - paid))))
+    return out
 
 
 def _country_changes(driver) -> list:

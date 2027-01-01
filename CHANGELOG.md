@@ -12,6 +12,9 @@ automatisch als Text auf die [Release-Seite auf GitHub](https://github.com/holzd
   Polen). Transit und bilaterale Fahrten zählen mit dem Lohn des Heimatlands. Was sich aus der Karte nicht
   sicher erkennen lässt (z. B. keine Be-/Entladeeinträge auf älteren Karten), erscheint als Hinweis.
   Heimatland ist der Sitz des Arbeitgebers aus den Einstellungen, sonst das Ausstellerland der Fahrerkarte.
+- Tariflöhne bei Entsendung als Hinweis: CAO Beroepsgoederenvervoer (Niederlande, ab 16,25 €/h) und
+  Convention collective des transports routiers (Frankreich, Gruppe 7 ab 12,93 €/h). Sie hängen von Lohngruppe
+  und Betriebszugehörigkeit ab, deshalb nur als Hinweis mit dem niedrigsten Fahrersatz.
 - Neue Sprachen: Niederländisch, Französisch und Polnisch. Auswahl unter Extras › Einstellungen, "Automatisch"
   nimmt die Sprache des Desktops. Auch Kalender, Monatsnamen und die Knöpfe der Qt-Dialoge folgen der Sprache.
 - Die Sprache wechselt sofort, ohne Neustart. Geöffnete Auswertungen bleiben offen.

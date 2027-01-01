@@ -879,6 +879,8 @@ class DriverView(QWidget):
                     c.abroad = country_lines(mp, date(year, month, 1))
                 for line in c.abroad or []:
                     pairs.append((_("Ausland"), line))
+                for line in c.tariffs or []:
+                    pairs.append(("", f"<span style='color:#d35400'>{line}</span>"))
         links = ["<a href='pay'>" + _("Lohn eintragen …") + "</a>"]
         if month is not None:
             links.append("<a href='year'>" + _("ganzes Jahr") + "</a>")

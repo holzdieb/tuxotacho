@@ -714,3 +714,14 @@ def test_demo_card_shows_cabotage_in_the_netherlands(tmp_path):
     d = load_file(str(next(tmp_path.glob("*.ddd")))).to_driver()
     months = posting_by_month(analyse(d, now=NOW), "D", ZoneInfo("Europe/Berlin"))
     assert months[(2026, 9)].minutes.get(("NL", POSTED), 0) > 60
+
+
+def test_sector_wage_hint_for_posted_time():
+    from datetime import date
+    from tuxotacho.analysis.posting import MonthPosting, POSTED, HOME
+    from tuxotacho.analysis.wage import check
+    mp = MonthPosting("D")
+    mp.add("D", HOME, 150 * 60)
+    mp.add("NL", POSTED, 10 * 60)
+    c = check({"type": "hourly", "amount": 15.50}, 2027, 1, 160 * 60, posting=mp)
+    assert c.status == "ok" and c.tariffs and "16,25 €" in c.tariffs[0]

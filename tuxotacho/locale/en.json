@@ -1058,5 +1058,8 @@
  "Ausland": "Abroad",
  "Für den polnischen Mindestlohn bei Entsendungen nach Polen.": "For the Polish minimum wage when posted to Poland.",
  "Hinweis: Auslandszeiten nicht eindeutig in {0} – Monat anklicken für Details": "Note: time abroad not clear in {0} – click the month for details",
- "Wechselkurs Złoty je Euro": "Exchange rate złoty per euro"
+ "Wechselkurs Złoty je Euro": "Exchange rate złoty per euro",
+ "Tariflohn {0}: {1} mindestens {2}/h. Je nach Lohngruppe und Betriebszugehörigkeit könnten für {3} h bis zu {4} fehlen.": "Sector wage {0}: {1} at least {2}/h. Depending on the wage group and years of service, up to {4} could be missing for {3} h.",
+ "CAO Beroepsgoederenvervoer, chauffeur schaal C/D ab Stufe 1": "CAO Beroepsgoederenvervoer, driver scale C/D from step 1",
+ "Convention collective des transports routiers, groupe 7 (150 M) bei Einstellung": "Convention collective des transports routiers, group 7 (150 M) at hiring"
 }
